@@ -10,6 +10,7 @@ import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { abandon, jobDir, reap, save, stateDir, type Launching, type Running } from "./jobs.ts";
 import { resolveModel, THINKING } from "./models.ts";
+import { baseline, filesChanged, toolArgs, type Baseline } from "./readonly.ts";
 
 const run = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +37,7 @@ interface Outcome {
 	block?: string;
 	worktree?: string;
 	note?: string;
+	changed?: string;
 }
 
 function rolePrompt(agent: string | undefined): string | undefined {
@@ -74,7 +76,8 @@ async function start(t: Type.Static<typeof Task>, anchor: string, split: string,
 		t.readonly ? "Read-only task: do not create, edit, or delete files." : undefined,
 		t.worktree ? `You are in your own git worktree at ${cwd}. Commit your work there.` : undefined,
 	].filter(Boolean);
-	const piArgs = ["-e", CHILD];
+	const piArgs = ["-e", CHILD, ...toolArgs(t.readonly)];
+	const before = await baseline(cwd);
 	if (model) piArgs.push("--model", model);
 	if (thinking) piArgs.push("--thinking", thinking);
 	if (extra.length) {
@@ -101,10 +104,10 @@ async function start(t: Type.Static<typeof Task>, anchor: string, split: string,
 		await abandon(running);
 		return { block, done: Promise.resolve({ name, ok: false, text: "cancelled", note: r.note }) };
 	}
-	return { block, done: finish(running, dir, r.note, signal) };
+	return { block, done: finish(running, dir, r.note, before, signal) };
 }
 
-async function finish(job: Running, dir: string, note: string | undefined, signal?: AbortSignal): Promise<Outcome> {
+async function finish(job: Running, dir: string, note: string | undefined, before: Baseline | undefined, signal?: AbortSignal): Promise<Outcome> {
 	const { block, name } = job;
 	// Closing the pane makes `rex wait` return, so the cancel is not stuck behind the child.
 	const onAbort = () => void abandon(job).catch(() => {});
@@ -128,7 +131,7 @@ async function finish(job: Running, dir: string, note: string | undefined, signa
 		? readFileSync(resultFile, "utf8")
 		: `child exited ${exit} without a result. Last screen:\n${await rex("capture", "-b", block, "--trim").catch(() => "(pane gone)")}`;
 	if (ok) await rex("block", "close", block).catch(() => {});
-	return { name, ok, text, block: ok ? undefined : block, worktree: job.worktree, note };
+	return { name, ok, text, block: ok ? undefined : block, worktree: job.worktree, note, changed: await filesChanged(before) };
 }
 
 const subagent = defineTool({
@@ -170,7 +173,7 @@ const subagent = defineTool({
 function report(outcomes: Outcome[]) {
 	const text = outcomes
 		.map((o) => {
-			const meta = [o.note, o.worktree && `worktree: ${o.worktree}`, o.block && `pane kept open: ${o.block}`].filter(Boolean);
+			const meta = [o.note, o.changed, o.worktree && `worktree: ${o.worktree}`, o.block && `pane kept open: ${o.block}`].filter(Boolean);
 			return `## ${o.name}: ${o.ok ? "done" : "failed"}\n${meta.map((m) => `> ${m}\n`).join("")}\n${o.text}`;
 		})
 		.join("\n\n");
