@@ -28,6 +28,7 @@ adding a state machine.
 | P5 | Read-only enforcement and post-run evidence | none | trunk |
 | P6 | Model validation at the tool boundary | none | trunk |
 | P7 | End-to-end `/skill:poteto-mode` + `swarm` run | P2, P3, P5, P6 | trunk |
+| P8 | Configure which model each subagent uses | P1, P6 | trunk |
 
 Independent and parallel: P2, P5, P6. Everything else waits, as the graph says. P3, P4 branch from trunk
 after P2 lands, not from P2's branch.
@@ -42,6 +43,9 @@ change defaults). The rest merge on green.
 Depends on: nothing.
 
 Files: `package.json`, `tsconfig.json`, `.github/workflows/ci.yml`.
+
+Landed after P2: v0.1 carried a real type error (`typeof Task.static`), which P2's diff fixes. Landing P2
+first keeps every commit green.
 
 The one change: devDependencies on `typescript`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`,
 `typebox`, `@types/node`; `tsconfig.json` with `strict`, `noEmit`, `allowImportingTsExtensions`,
@@ -71,7 +75,16 @@ cancelled. Escape during a `subagent` call closes that call's panes.
 Verification:
 - [ ] Unit: `jobs.test.ts` over a temp state dir: a ledger write survives a re-read; `reap` closes only records whose parent pid is absent and skips the live parent's own records.
 - [ ] Live: the probe above, rerun as a script. Kill the parent with SIGINT at t+20s, confirm both panes exist, start a fresh Pi in the same Rex session, confirm the panes are gone and the records say `cancelled`.
-- [ ] Perf: measure now, put the number here. Probe: `time` from tool call to first `program_status=working` for one child. Fail the PR if it regresses by more than 300 ms, since the only new work is one JSON write.
+- [x] Perf: **484 ms** tool call to first `program_status=working`, measured on the P2 branch. The ledger itself
+  costs 0.09 ms per write, and `reap()` over 200 records costs 7.4 ms, so the 300 ms budget is not at risk.
+  The v0.1 delta is inferred from those bounds, not measured against `110fb6c`.
+
+Corrections found while building P2:
+- `rex block call -b <block> program_status` prints `{"records":[{"state":"working",...}]}`, not a bare state
+  object. P3's watcher must read `records[0].state`.
+- A SIGINT to a `pi -p` parent kills it without firing the tool's abort signal. That path exercises reaping.
+  Cancel needs its own check: Escape in an interactive parent, which now closes the pane and settles the
+  record as `cancelled`. Both were verified separately.
 
 ## P3. Background children and completion message
 
@@ -167,12 +180,51 @@ Verification:
 - [ ] Live: the run completes; every child returns a report; no pane is left open; the final diff is reviewed by hand.
 - [ ] Perf: wall clock for the three-child swarm, recorded next to v0.1's serial time as a baseline.
 
+## P8. Configure which model each subagent uses
+
+Depends on: P1, P6.
+
+Files: `models.ts`, `models.test.ts`, `index.ts`, `docs/harness/pi-rex.md`, `README.md`.
+
+The one change: one pure resolver with one precedence order, so a role's model is configured in one place.
+Highest wins:
+
+1. the task's own `model` param (one-off override)
+2. `agents.<agent>` in `~/.pi/agent/rex-subagent/config.json`
+3. the `model:` line in `pstack/agents/<agent>.md`, which upstream already fills in
+   (`poteto-agent` declares `claude-opus-5-5-xhigh-fast`)
+4. `default` in the same config file
+5. the parent model
+
+`thinking` follows the same order. The report names the source that won, so a surprising model is never a
+mystery. `/skill:setup-pstack` writes that same `config.json` instead of `pstack-models.md`; the adapter file
+changes with it, because two config files for one decision is the thing the laziness protocol forbids.
+
+```json
+{
+  "default": { "model": "claude-opus-5-5-high", "thinking": "high" },
+  "agents": {
+    "poteto-agent": { "model": "claude-opus-5-5", "thinking": "xhigh" },
+    "comment-sicko": { "model": "wskn-flare/DeepSeek-V4.1-Flash" }
+  }
+}
+```
+
+Result you see: set `agents.poteto-agent.model` in the config and the next `agent: "poteto-agent"` child runs
+on it, with `model: <id> (config)` in its report. Delete the key and it falls back to the role file, with
+`(role file)` in the report.
+
+Verification:
+- [ ] Unit: a precedence table, one case per rule above, plus a role file with no `model:` line, a config key for an agent that does not exist (reported once, not thrown), and thinking resolved independently of model.
+- [ ] Live: the DeepSeek override above, then the role-file fallback, with both report lines pasted.
+- [ ] Perf: one small JSON read per task, under 5 ms measured.
+
 ---
 
 ## Stretch, not planned
 
 `rex send` into a running child (steer), child session resume via `--session-id`, job pruning by age,
-`setTitle` to mirror the model in the pane label. Each is small and none blocks the five gaps. Add one only
+`setTitle` to mirror a child's model in its pane label. Each is small and none blocks the five gaps. Add one only
 if a run needs it.
 
 ## What stays unproven after all seven
