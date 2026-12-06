@@ -59,6 +59,7 @@ async function start(t: Type.Static<typeof Task>, anchor: string, split: string,
 
 	const parent = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
 	const r = resolveModel(t.model, ctx.modelRegistry.getAvailable());
+	if ("error" in r) throw new Error(r.error); // before any worktree, record or pane exists
 	const model = r.model ?? parent;
 	const thinking = t.thinking ?? r.thinking ?? ctx.thinkingLevel;
 

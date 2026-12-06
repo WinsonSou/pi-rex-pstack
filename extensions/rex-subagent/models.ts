@@ -10,9 +10,16 @@ export interface Resolved {
 	note?: string;
 }
 
-export function resolveModel(slug: string | undefined, available: { provider: string; id: string }[]): Resolved {
+/** A Pi id that matches nothing is a config mistake the caller reports; it never reaches a pane. */
+export type Resolution = Resolved | { error: string };
+
+export function resolveModel(slug: string | undefined, available: { provider: string; id: string }[]): Resolution {
 	if (!slug || slug === "auto" || slug === "inherit-parent") return {};
-	if (slug.includes("/")) return { model: slug }; // already a Pi id
+	if (slug.includes("/")) {
+		// A Pi id is exact, so a miss is a typo rather than upstream drift.
+		if (available.some((m) => `${m.provider}/${m.id}` === slug)) return { model: slug };
+		return { error: `unknown model "${slug}"; try pi --list-models` };
+	}
 	let rest = slug.replace(/-fast$/, "");
 	let thinking: Thinking | undefined;
 	const last = rest.split("-").at(-1) as Thinking;
