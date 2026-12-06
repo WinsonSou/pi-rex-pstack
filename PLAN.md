@@ -115,24 +115,37 @@ Corrections found while building P8:
 
 Depends on: P2.
 
-Files: `extensions/rex-subagent/index.ts`, `jobs.ts`, `watch.ts` (new), `watch.test.ts` (new).
+Files: `extensions/rex-subagent/index.ts`, `background.ts` (new), `background.test.ts` (new), `README.md`.
 
-The one change: `tasks[].background` (and a top-level `background` default). A background task returns its
-job id at once, and one watcher in the parent process polls: `rex block call program_status` for state,
-`rex wait` with a short `--for` for exit. When the job reaches `done` or `failed`, the watcher closes
-the pane, writes the report where P2's ledger says, and calls
-`pi.sendMessage({customType:"rex-subagent", content: <report>}, {deliverAs:"followUp", triggerTurn:true})`.
+Redesigned from the first draft: no watcher and no polling. `finish()` already awaits `rex wait`, which is
+the completion event. A background task starts the same way and hands the same `finish()` promise to a
+small registry instead of awaiting it. When the promise settles, the registry formats the report with the
+existing `report()` and calls
+`pi.sendMessage({customType:"rex-subagent", content, display:true}, {deliverAs:"followUp", triggerTurn:true})`.
+The registry is `Map<jobId, {name, block, settled}>` and emits at most once per job.
+
+Lifecycle, so no pane outlives what can report it:
+- A background child is not tied to the tool call's abort signal, because the call has already returned.
+- `session_shutdown` (quit, reload, new, resume, fork) abandons every unsettled background job: closes its
+  pane, marks the record `cancelled`, emits nothing. After a reload the old instance's `sendMessage` would
+  be stale, so finishing the child would be worse than stopping it.
+- A parent that dies without `session_shutdown` leaves the record to P2's reaper, as today.
+
+Tool shape: `tasks[].background?: boolean`. The call returns at once for background tasks with
+`## <name>: started in background (job <id>, pane <block>)`, and still waits for foreground tasks in the
+same call.
 
 Result you see: a delegated long task lets the parent keep working, and the child's report arrives as its
 own message when it finishes, with no polling from the model.
 
 Verification:
-- [ ] Unit: `watch.test.ts` with a fake rex runner: one job reaching done emits exactly one completion and closes its pane; a watched job whose parent dies is not emitted twice; an aborted watch emits nothing.
-- [ ] Live: two children, one background. Parent prints "still working" between launches, the report arrives as a separate message, and no pane is left open. Fails if the parent blocks or if a pane orphans.
-- [ ] Perf: measure now. Probe: parent turns after the tool call returns (must be >= 1 while the child runs, proving it did not block). No latency target; the assertion is "returns in under 2 s with a live child".
+- [ ] Unit: `background.test.ts` over the registry with fake promises and a fake send: a settled job emits exactly one message with the report; a job settled twice still emits once; `shutdown` abandons unsettled jobs and they emit nothing afterward; a settled job is not abandoned by `shutdown`.
+- [ ] Live: an interactive parent in its own Rex pane, driven with `rex send`. One call with one background task (`sleep 20`, then reply BG-OK) and one foreground task. The tool returns within 2 s of the foreground child finishing, the parent answers a second prompt while the background child runs, then `BG-OK` arrives as a separate message. No pane left open.
+- [ ] Live: quit the interactive parent while a background child runs. Its pane closes and its record says `cancelled`.
+- [ ] Perf: time from the tool call to its return with one live background child, under 2 s.
 
-Known limit, to state in the README: in `pi -p` the process can exit before a background child finishes.
-Print mode is for scripts; interactive is for delegation.
+Known limit, to state in the README: `pi -p` exits when its prompt ends, which fires `session_shutdown` and
+cancels background children. Print mode is for scripts; interactive is for delegation.
 
 ## P4. Worktree lifecycle
 
