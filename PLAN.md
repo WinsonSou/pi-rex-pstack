@@ -86,6 +86,19 @@ Corrections found while building P2:
   Cancel needs its own check: Escape in an interactive parent, which now closes the pane and settles the
   record as `cancelled`. Both were verified separately.
 
+Status: P1, P2, P5 and P6 are landed on main (`8f982bc`, `1e0f466`, `f4433eb`, `d8eeb7b`, merged at `036f05d`).
+
+Corrections found while building P5 and P6:
+- A read-only child refused to write through bash in both tries, because of the prompt line. So bash escaping
+  read-only is still proven only by the earlier `pi -t read,bash` probe, not by a live child.
+- `files changed` compares against a snapshot taken at launch, not plain `git status`. That counts the
+  child's own commits and skips files that were already dirty. A file dirty before and edited again is not
+  counted; a `shortcut:` comment marks it.
+- A Pi id is now matched exactly. `pi --model` accepts fuzzy ids and `:thinking` suffixes; `subagent` does not.
+  An id from a provider that is not set up is rejected before launch.
+- An unknown Cursor slug still launches a child, on the parent model, with a note. "No pane spent on a bad
+  model" holds for Pi ids only.
+
 ## P3. Background children and completion message
 
 Depends on: P2.
