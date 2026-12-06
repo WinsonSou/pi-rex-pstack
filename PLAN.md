@@ -197,27 +197,35 @@ Verification:
 
 Depends on: P1, P6.
 
-Files: `models.ts`, `models.test.ts`, `index.ts`, `docs/harness/pi-rex.md`, `README.md`.
+Files: `models.ts`, `models.test.ts`, `config.ts` (new), `index.ts`, `docs/harness/pi-rex.md`, `README.md`.
 
-The one change: one pure resolver with one precedence order, so a role's model is configured in one place.
+The one change: one pure resolver with one precedence order, so an agent's model is configured in one place.
+Each level may give a model, a thinking level, or both. Model and thinking are each taken from the first level
+that has one, so `thinking` resolves independently of `model`. A thinking level embedded in a slug
+(`claude-opus-5-5-xhigh-fast`) counts as that level's thinking unless the level also sets `thinking`.
 Highest wins:
 
-1. the task's own `model` param (one-off override)
-2. `agents.<agent>` in `~/.pi/agent/rex-subagent/config.json`
-3. the `model:` line in `pstack/agents/<agent>.md`, which upstream already fills in
+1. `task`: the task's own `model` / `thinking` params (one-off override)
+2. `config agent`: `agents.<agent>` in `$PI_CODING_AGENT_DIR/rex-subagent/config.json`, default `~/.pi/agent/...`
+3. `role file`: the `model:` line in `pstack/agents/<agent>.md`, which upstream already fills in
    (`poteto-agent` declares `claude-opus-5-5-xhigh-fast`)
-4. `default` in the same config file
-5. the parent model
+4. `config default`: `default` in the same config file
+5. `parent`: the parent's model and thinking
 
-`thinking` follows the same order. The report names the source that won, so a surprising model is never a
-mystery. `/skill:setup-pstack` writes that same `config.json` instead of `pstack-models.md`; the adapter file
-changes with it, because two config files for one decision is the thing the laziness protocol forbids.
+Every report gets `> model: <provider/id> <thinking> (<source>)`, so a surprising model is never a mystery.
+A Pi id from config that matches nothing fails the task before a pane opens, naming the config file, exactly
+like P6 does for the task param. A malformed config file fails the call once with its path; a missing file is
+the same as `{}`.
+
+Changed from the first draft: `setup-pstack` keeps writing `~/.pi/agent/pstack-models.md`. That file sets
+*roles* (`feature, refactoring`, `arena runners`, panel lists) that skills read and pass as the task's `model`,
+which is level 1. `config.json` sets *agents*. They answer different questions, so they are not a duplicate.
 
 ```json
 {
-  "default": { "model": "claude-opus-5-5-high", "thinking": "high" },
+  "default": { "model": "claude-code/claude-opus-5-5", "thinking": "high" },
   "agents": {
-    "poteto-agent": { "model": "claude-opus-5-5", "thinking": "xhigh" },
+    "poteto-agent": { "model": "claude-code/claude-opus-5-5", "thinking": "xhigh" },
     "comment-sicko": { "model": "wskn-flare/DeepSeek-V4.1-Flash" }
   }
 }
