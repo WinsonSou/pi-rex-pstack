@@ -9,7 +9,8 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { abandon, jobDir, reap, save, stateDir, type Launching, type Running } from "./jobs.ts";
-import { resolveModel, THINKING } from "./models.ts";
+import { loadConfig, resolveTask, type Config } from "./config.ts";
+import { THINKING, type Source, type Thinking } from "./models.ts";
 import { baseline, filesChanged, toolArgs, type Baseline } from "./readonly.ts";
 
 const run = promisify(execFile);
@@ -37,15 +38,22 @@ interface Outcome {
 	block?: string;
 	worktree?: string;
 	note?: string;
+	model?: string;
 	changed?: string;
 }
 
-function rolePrompt(agent: string | undefined): string | undefined {
-	if (!agent || agent === "generalPurpose") return undefined;
+/** The role file's body for the child's system prompt, and its frontmatter `model:` line. */
+function role(agent: string | undefined): { prompt?: string; model?: string } {
+	if (!agent || agent === "generalPurpose") return {};
 	const file = join(ROOT, "pstack", "agents", `${agent}.md`);
 	if (!existsSync(file)) throw new Error(`unknown agent "${agent}"; roles live in ${join(ROOT, "pstack", "agents")}`);
-	return readFileSync(file, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
+	const text = readFileSync(file, "utf8");
+	const front = text.match(/^---\n([\s\S]*?)\n---\n/);
+	return { prompt: text.slice(front?.[0].length ?? 0), model: front?.[1].match(/^model:\s*(\S+)\s*$/m)?.[1] };
 }
+
+const modelLine = (model: string | undefined, thinking: string | undefined, src: { model: Source; thinking: Source }) =>
+	`model: ${model ?? "(parent)"} ${thinking ?? "(default)"} (${src.model}${src.thinking === src.model ? "" : `, thinking: ${src.thinking}`})`;
 
 async function worktree(cwd: string, id: string): Promise<string> {
 	const path = join(stateDir(), "worktrees", id);
@@ -54,16 +62,17 @@ async function worktree(cwd: string, id: string): Promise<string> {
 }
 
 // Opens the pane and returns its block id with a promise for the child's outcome.
-async function start(t: Type.Static<typeof Task>, anchor: string, split: string, ctx: any, signal?: AbortSignal) {
+async function start(t: Type.Static<typeof Task>, cfg: Config, anchor: string, split: string, ctx: any, signal?: AbortSignal) {
 	const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 	const name = t.name ?? t.agent ?? "subagent";
 	const dir = jobDir(id);
 
 	const parent = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
-	const r = resolveModel(t.model, ctx.modelRegistry.getAvailable());
+	const roleFile = role(t.agent);
+	const r = resolveTask({ ...t, thinking: t.thinking as Thinking | undefined }, roleFile, { model: parent, thinking: ctx.thinkingLevel }, ctx.modelRegistry.getAvailable(), cfg);
 	if ("error" in r) throw new Error(r.error); // before any worktree, record or pane exists
-	const model = r.model ?? parent;
-	const thinking = t.thinking ?? r.thinking ?? ctx.thinkingLevel;
+	const { model, thinking } = r;
+	const meta = { note: r.note, model: modelLine(model, thinking, r.source) };
 
 	const cwd = t.worktree ? await worktree(t.cwd ?? ctx.cwd, id) : (t.cwd ?? ctx.cwd);
 	const wt = t.worktree ? { worktree: cwd } : {};
@@ -72,7 +81,7 @@ async function start(t: Type.Static<typeof Task>, anchor: string, split: string,
 	save(job);
 
 	const extra = [
-		rolePrompt(t.agent),
+		roleFile.prompt,
 		t.readonly ? "Read-only task: do not create, edit, or delete files." : undefined,
 		t.worktree ? `You are in your own git worktree at ${cwd}. Commit your work there.` : undefined,
 	].filter(Boolean);
@@ -102,12 +111,14 @@ async function start(t: Type.Static<typeof Task>, anchor: string, split: string,
 	save(running);
 	if (signal?.aborted) {
 		await abandon(running);
-		return { block, done: Promise.resolve({ name, ok: false, text: "cancelled", note: r.note }) };
+		return { block, done: Promise.resolve({ name, ok: false, text: "cancelled", ...meta }) };
 	}
-	return { block, done: finish(running, dir, r.note, before, signal) };
+	return { block, done: finish(running, dir, meta, before, signal) };
 }
 
-async function finish(job: Running, dir: string, note: string | undefined, before: Baseline | undefined, signal?: AbortSignal): Promise<Outcome> {
+type Meta = Pick<Outcome, "note" | "model">;
+
+async function finish(job: Running, dir: string, meta: Meta, before: Baseline | undefined, signal?: AbortSignal): Promise<Outcome> {
 	const { block, name } = job;
 	// Closing the pane makes `rex wait` return, so the cancel is not stuck behind the child.
 	const onAbort = () => void abandon(job).catch(() => {});
@@ -121,7 +132,7 @@ async function finish(job: Running, dir: string, note: string | undefined, befor
 	} finally {
 		signal?.removeEventListener("abort", onAbort);
 	}
-	if (signal?.aborted) return { name, ok: false, text: "cancelled", note };
+	if (signal?.aborted) return { name, ok: false, text: "cancelled", ...meta };
 
 	const resultFile = join(dir, "result.md");
 	const ok = exit === 0 && existsSync(resultFile);
@@ -131,7 +142,7 @@ async function finish(job: Running, dir: string, note: string | undefined, befor
 		? readFileSync(resultFile, "utf8")
 		: `child exited ${exit} without a result. Last screen:\n${await rex("capture", "-b", block, "--trim").catch(() => "(pane gone)")}`;
 	if (ok) await rex("block", "close", block).catch(() => {});
-	return { name, ok, text, block: ok ? undefined : block, worktree: job.worktree, note, changed: await filesChanged(before) };
+	return { name, ok, text, block: ok ? undefined : block, worktree: job.worktree, ...meta, changed: await filesChanged(before) };
 }
 
 const subagent = defineTool({
@@ -146,6 +157,7 @@ const subagent = defineTool({
 	async execute(_id, params, signal, onUpdate, ctx) {
 		const anchor = process.env.REX_BLOCK;
 		if (!anchor) throw new Error("subagent needs Pi running inside a Rex pane (REX_BLOCK is unset).");
+		const cfg = loadConfig(); // a malformed config fails the whole call once, naming its path
 		await reap().catch(() => {}); // panes left by a parent that died before this one started
 		onUpdate?.({ content: [{ type: "text", text: `launching ${params.tasks.length} child pane(s)` }], details: {} });
 		// First child opens right of the caller; each later one splits below the previous child.
@@ -159,7 +171,7 @@ const subagent = defineTool({
 				continue;
 			}
 			try {
-				const { block, done } = await start(t, at, dir, ctx, signal);
+				const { block, done } = await start(t, cfg, at, dir, ctx, signal);
 				pending.push(done);
 				[at, dir] = [block, "below"];
 			} catch (e: any) {
@@ -173,7 +185,7 @@ const subagent = defineTool({
 function report(outcomes: Outcome[]) {
 	const text = outcomes
 		.map((o) => {
-			const meta = [o.note, o.changed, o.worktree && `worktree: ${o.worktree}`, o.block && `pane kept open: ${o.block}`].filter(Boolean);
+			const meta = [o.note, o.changed, o.worktree && `worktree: ${o.worktree}`, o.block && `pane kept open: ${o.block}`, o.model].filter(Boolean);
 			return `## ${o.name}: ${o.ok ? "done" : "failed"}\n${meta.map((m) => `> ${m}\n`).join("")}\n${o.text}`;
 		})
 		.join("\n\n");

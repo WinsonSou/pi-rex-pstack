@@ -20,7 +20,7 @@ Each entry in `subagent`'s `tasks` takes `task`, `name`, `agent`, `model`, `thin
 | --- | --- |
 | `subagent_type: generalPurpose` | Omit `agent`. |
 | `poteto-agent`, `comment-sicko` | `agent: "poteto-agent"`, `agent: "comment-sicko"`. The role file is appended to the child's system prompt. Still put the poteto-mode `SKILL.md` absolute path in the brief. |
-| The `model:` line in `poteto-agent`'s file | Ignored. Pass `model` on the task, or the child runs on your model. |
+| The `model:` line in `poteto-agent`'s file | Honoured, for any role file, below the user config: a task's `model` beats `agents.<agent>` in `~/.pi/agent/rex-subagent/config.json`, which beats the role file's `model:`, which beats the config's `default`, then your model. The result's `model:` line names which one ran. |
 | `readonly: true` | `readonly: true`. It is an instruction, not a sandbox, so check `git status` afterward. |
 | `readonly: false` | Omit. |
 | `environment: "cloud"` | `worktree: true`. The child gets a git worktree on a new `pi-rex/<id>` branch from HEAD. The result names the path. |

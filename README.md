@@ -18,6 +18,22 @@ Run Pi inside a Rex pane, then `/skill:poteto-mode <task>`.
 - Task fields: `task`, `name`, `agent` (`poteto-agent`, `comment-sicko`), `model` (Pi id or pstack slug), `thinking`, `readonly`, `worktree`, `cwd`.
 - Job files live in `~/.local/state/pi-rex-pstack/jobs/<id>/`. Worktrees live in `~/.local/state/pi-rex-pstack/worktrees/<id>/` on branch `pi-rex/<id>`.
 
+## Configure models
+
+Pick each agent's model in `~/.pi/agent/rex-subagent/config.json` (or `$PI_CODING_AGENT_DIR/rex-subagent/config.json`). Each entry may set `model` (Pi id or pstack slug), `thinking`, or both.
+
+```json
+{
+  "default": { "model": "claude-code/claude-opus-5-5", "thinking": "high" },
+  "agents": {
+    "poteto-agent": { "model": "claude-code/claude-opus-5-5", "thinking": "xhigh" },
+    "comment-sicko": { "model": "wskn-flare/DeepSeek-V4.1-Flash" }
+  }
+}
+```
+
+Model and thinking are each taken from the first that sets one: the task's `model`/`thinking`, then `agents.<agent>`, then the role file's `model:` line, then `default`, then the parent. Every report says which ran, such as `> model: wskn-flare/DeepSeek-V4.1-Flash low (config agent, thinking: parent)`. An unknown Pi id in the config fails that task, naming the file.
+
 ## Staying current with upstream
 
 `pstack/` is generated. Never edit it.
