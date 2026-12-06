@@ -99,6 +99,18 @@ Corrections found while building P5 and P6:
 - An unknown Cursor slug still launches a child, on the parent model, with a note. "No pane spent on a bad
   model" holds for Pi ids only.
 
+P8 landed on main at `0b2f2ae`. Measured: config load plus resolution takes 0.036 ms. Live, with your real
+extensions loaded, `agent: "poteto-agent"` reported `model: claude-code/claude-opus-5-5 low (role file, thinking: task)`.
+With `pi -ne` the `claude-code` provider is not loaded, so the same task fell back to the parent with a note.
+That fallback is correct, and it means the role-file path depends on which providers the parent has loaded.
+
+Corrections found while building P8:
+- The report labels are `config agent` and `config default`, not `(config)`.
+- A config key naming an agent that does not exist is silently ignored, not reported.
+- The adapter row's left cell must keep upstream's wording or `npm run sync` fails. The new rule goes in the
+  right-hand cell.
+- Plain `npm run sync` pulls upstream `main`. Pass the pinned sha to regenerate only local adapter changes.
+
 ## P3. Background children and completion message
 
 Depends on: P2.
