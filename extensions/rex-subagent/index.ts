@@ -1,21 +1,20 @@
 // `subagent` tool: each task runs as a child Pi in its own Rex pane beside the caller.
 // The call blocks until every child settles, then returns each child's final answer.
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { abandon, jobDir, reap, save, stateDir, type Launching, type Running } from "./jobs.ts";
 import { resolveModel, THINKING } from "./models.ts";
 
 const run = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
 const CHILD = join(HERE, "child.ts");
-const STATE = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "pi-rex-pstack");
 
 const rex = async (...args: string[]) => (await run("rex", args, { maxBuffer: 64 << 20 })).stdout;
 
@@ -47,17 +46,16 @@ function rolePrompt(agent: string | undefined): string | undefined {
 }
 
 async function worktree(cwd: string, id: string): Promise<string> {
-	const path = join(STATE, "worktrees", id);
+	const path = join(stateDir(), "worktrees", id);
 	await run("git", ["-C", cwd, "worktree", "add", "-b", `pi-rex/${id}`, path, "HEAD"]);
 	return path;
 }
 
 // Opens the pane and returns its block id with a promise for the child's outcome.
-async function start(t: typeof Task.static, anchor: string, split: string, ctx: any, signal?: AbortSignal) {
+async function start(t: Type.Static<typeof Task>, anchor: string, split: string, ctx: any, signal?: AbortSignal) {
 	const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 	const name = t.name ?? t.agent ?? "subagent";
-	const dir = join(STATE, "jobs", id);
-	mkdirSync(dir, { recursive: true });
+	const dir = jobDir(id);
 
 	const parent = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
 	const r = resolveModel(t.model, ctx.modelRegistry.getAvailable());
@@ -65,6 +63,11 @@ async function start(t: typeof Task.static, anchor: string, split: string, ctx: 
 	const thinking = t.thinking ?? r.thinking ?? ctx.thinkingLevel;
 
 	const cwd = t.worktree ? await worktree(t.cwd ?? ctx.cwd, id) : (t.cwd ?? ctx.cwd);
+	const wt = t.worktree ? { worktree: cwd } : {};
+	// On disk before the split, so a parent that dies mid-launch still leaves a record naming the job.
+	const job: Launching = { id, name, parentPid: process.pid, anchorBlock: anchor, cwd, ...wt, state: "launching" };
+	save(job);
+
 	const extra = [
 		rolePrompt(t.agent),
 		t.readonly ? "Read-only task: do not create, edit, or delete files." : undefined,
@@ -80,17 +83,31 @@ async function start(t: typeof Task.static, anchor: string, split: string, ctx: 
 	writeFileSync(join(dir, "brief.md"), t.task);
 	piArgs.push("--", t.task); // "--" so a brief starting with "/" or "@" stays a message
 
-	const out = JSON.parse(
-		await rex("split", "-b", anchor, "--split", split, "--focus=false", "--keep-open", "--json", "--label", name,
-			"-c", cwd, "--env", `PI_REX_JOB_DIR=${dir}`, "--", "pi", ...piArgs),
-	);
-	const block: string = out.block_ids[0];
-	return { block, done: finish(block, name, dir, t.worktree ? cwd : undefined, r.note, signal) };
+	let block: string;
+	try {
+		const out = JSON.parse(
+			await rex("split", "-b", anchor, "--split", split, "--focus=false", "--keep-open", "--json", "--label", name,
+				"-c", cwd, "--env", `PI_REX_JOB_DIR=${dir}`, "--", "pi", ...piArgs),
+		);
+		block = out.block_ids[0];
+	} catch (e) {
+		await abandon(job); // no pane exists, so this only settles the record
+		throw e;
+	}
+	const running: Running = { ...job, state: "running", block };
+	save(running);
+	if (signal?.aborted) {
+		await abandon(running);
+		return { block, done: Promise.resolve({ name, ok: false, text: "cancelled", note: r.note }) };
+	}
+	return { block, done: finish(running, dir, r.note, signal) };
 }
 
-async function finish(block: string, name: string, dir: string, wt: string | undefined, note: string | undefined, signal?: AbortSignal): Promise<Outcome> {
-	const abort = () => void rex("block", "close", block).catch(() => {});
-	signal?.addEventListener("abort", abort, { once: true });
+async function finish(job: Running, dir: string, note: string | undefined, signal?: AbortSignal): Promise<Outcome> {
+	const { block, name } = job;
+	// Closing the pane makes `rex wait` return, so the cancel is not stuck behind the child.
+	const onAbort = () => void abandon(job).catch(() => {});
+	signal?.addEventListener("abort", onAbort, { once: true });
 
 	let exit = 0;
 	try {
@@ -98,17 +115,19 @@ async function finish(block: string, name: string, dir: string, wt: string | und
 	} catch (e: any) {
 		exit = e.code ?? 1;
 	} finally {
-		signal?.removeEventListener("abort", abort);
+		signal?.removeEventListener("abort", onAbort);
 	}
 	if (signal?.aborted) return { name, ok: false, text: "cancelled", note };
 
 	const resultFile = join(dir, "result.md");
 	const ok = exit === 0 && existsSync(resultFile);
+	const settled = { ...job, exitCode: exit };
+	save(ok ? { ...settled, state: "done" } : { ...settled, state: "failed" });
 	const text = ok
 		? readFileSync(resultFile, "utf8")
 		: `child exited ${exit} without a result. Last screen:\n${await rex("capture", "-b", block, "--trim").catch(() => "(pane gone)")}`;
 	if (ok) await rex("block", "close", block).catch(() => {});
-	return { name, ok, text, block: ok ? undefined : block, worktree: wt, note };
+	return { name, ok, text, block: ok ? undefined : block, worktree: job.worktree, note };
 }
 
 const subagent = defineTool({
@@ -123,6 +142,7 @@ const subagent = defineTool({
 	async execute(_id, params, signal, onUpdate, ctx) {
 		const anchor = process.env.REX_BLOCK;
 		if (!anchor) throw new Error("subagent needs Pi running inside a Rex pane (REX_BLOCK is unset).");
+		await reap().catch(() => {}); // panes left by a parent that died before this one started
 		onUpdate?.({ content: [{ type: "text", text: `launching ${params.tasks.length} child pane(s)` }], details: {} });
 		// First child opens right of the caller; each later one splits below the previous child.
 		const pending: Promise<Outcome>[] = [];
@@ -130,6 +150,10 @@ const subagent = defineTool({
 		let dir = "right";
 		for (const t of params.tasks) {
 			const name = t.name ?? t.agent ?? "subagent";
+			if (signal?.aborted) {
+				pending.push(Promise.resolve({ name, ok: false, text: "cancelled" }));
+				continue;
+			}
 			try {
 				const { block, done } = await start(t, at, dir, ctx, signal);
 				pending.push(done);
@@ -154,4 +178,7 @@ function report(outcomes: Outcome[]) {
 
 export default function (pi: ExtensionAPI) {
 	pi.registerTool(subagent);
+	pi.on("session_start", () => {
+		void reap().catch(() => {}); // a parent killed with SIGINT, SIGKILL or a crash leaves its panes to the next Pi
+	});
 }
