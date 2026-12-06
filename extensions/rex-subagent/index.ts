@@ -1,5 +1,5 @@
 // `subagent` tool: each task runs as a child Pi in its own Rex pane beside the caller.
-// The call blocks until every child settles, then returns each child's final answer.
+// The call blocks until every foreground child settles; a background child reports later as its own message.
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { registry } from "./background.ts";
 import { abandon, jobDir, reap, save, stateDir, type Launching, type Running } from "./jobs.ts";
 import { loadConfig, resolveTask, type Config } from "./config.ts";
 import { THINKING, type Source, type Thinking } from "./models.ts";
@@ -29,6 +30,7 @@ const Task = Type.Object({
 	readonly: Type.Optional(Type.Boolean({ description: "Child may read and run commands but must not edit files." })),
 	worktree: Type.Optional(Type.Boolean({ description: "Run in a fresh git worktree on a new branch from HEAD." })),
 	cwd: Type.Optional(Type.String()),
+	background: Type.Optional(Type.Boolean({ description: "Return at once; the child's report arrives later as its own message." })),
 });
 
 interface Outcome {
@@ -111,9 +113,9 @@ async function start(t: Type.Static<typeof Task>, cfg: Config, anchor: string, s
 	save(running);
 	if (signal?.aborted) {
 		await abandon(running);
-		return { block, done: Promise.resolve({ name, ok: false, text: "cancelled", ...meta }) };
+		return { job: running, done: Promise.resolve({ name, ok: false, text: "cancelled", ...meta }) };
 	}
-	return { block, done: finish(running, dir, meta, before, signal) };
+	return { job: running, done: finish(running, dir, meta, before, signal) };
 }
 
 type Meta = Pick<Outcome, "note" | "model">;
@@ -145,12 +147,15 @@ async function finish(job: Running, dir: string, meta: Meta, before: Baseline | 
 	return { name, ok, text, block: ok ? undefined : block, worktree: job.worktree, ...meta, changed: await filesChanged(before) };
 }
 
-const subagent = defineTool({
+type Registry = ReturnType<typeof registry<Running & { stop: AbortController }>>;
+
+const subagent = (bg: Registry) => defineTool({
 	name: "subagent",
 	label: "Subagent",
 	description:
 		"Delegate work to child Pi agents, each in its own Rex pane beside you. Pass `tasks` to run several in parallel. " +
-		"Blocks until all finish and returns each child's final answer. A failed child's pane stays open for inspection.",
+		"Blocks until all finish and returns each child's final answer. A failed child's pane stays open for inspection. " +
+		"A `background` task returns at once and its report arrives later as its own message.",
 	parameters: Type.Object({
 		tasks: Type.Array(Task, { minItems: 1, maxItems: 8 }),
 	}),
@@ -162,6 +167,7 @@ const subagent = defineTool({
 		onUpdate?.({ content: [{ type: "text", text: `launching ${params.tasks.length} child pane(s)` }], details: {} });
 		// First child opens right of the caller; each later one splits below the previous child.
 		const pending: Promise<Outcome>[] = [];
+		const started: string[] = [];
 		let at = anchor;
 		let dir = "right";
 		for (const t of params.tasks) {
@@ -171,14 +177,21 @@ const subagent = defineTool({
 				continue;
 			}
 			try {
-				const { block, done } = await start(t, cfg, at, dir, ctx, signal);
-				pending.push(done);
-				[at, dir] = [block, "below"];
+				// A background child outlives this call, so its own controller, not the call's signal, cancels it.
+				const stop = t.background ? new AbortController() : undefined;
+				const { job, done } = await start(t, cfg, at, dir, ctx, stop?.signal ?? signal);
+				if (stop) {
+					bg.add({ ...job, stop }, done.then((o) => report([o]).content[0].text));
+					started.push(`## ${name}: started in background (job ${job.id}, pane ${job.block})`);
+				} else pending.push(done);
+				[at, dir] = [job.block, "below"];
 			} catch (e: any) {
 				pending.push(Promise.resolve({ name, ok: false, text: `launch failed: ${e?.message ?? e}` }));
 			}
 		}
-		return report(await Promise.all(pending));
+		const out = report(await Promise.all(pending));
+		if (started.length) out.content[0].text = [...started, out.content[0].text].filter(Boolean).join("\n\n");
+		return out;
 	},
 });
 
@@ -193,7 +206,13 @@ function report(outcomes: Outcome[]) {
 }
 
 export default function (pi: ExtensionAPI) {
-	pi.registerTool(subagent);
+	const bg: Registry = registry(
+		(content) => void pi.sendMessage({ customType: "rex-subagent", content, display: true }, { deliverAs: "followUp", triggerTurn: true }),
+		// Aborting first makes finish() return "cancelled" without saving, so the record stays cancelled.
+		(job) => (job.stop.abort(), abandon(job)),
+	);
+	pi.registerTool(subagent(bg));
+	pi.on("session_shutdown", () => bg.shutdown()); // its sendMessage goes stale, so stop rather than report
 	pi.on("session_start", () => {
 		void reap().catch(() => {}); // a parent killed with SIGINT, SIGKILL or a crash leaves its panes to the next Pi
 	});

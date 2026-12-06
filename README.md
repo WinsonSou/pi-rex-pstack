@@ -15,7 +15,9 @@ Run Pi inside a Rex pane, then `/skill:poteto-mode <task>`.
 - `subagent({ tasks: [...] })` opens one `rex split` pane per task beside you, each running a child `pi` with the brief. The call blocks until all children finish and returns their final answers.
 - `extensions/rex-subagent/child.ts` loads into each child. It reports state to Rex (Program Status Protocol) and, when the child settles, writes `result.md` and exits. The parent waits with `rex wait`.
 - A finished pane closes. A failed pane stays open and its last screen comes back in the result.
-- Task fields: `task`, `name`, `agent` (`poteto-agent`, `comment-sicko`), `model` (Pi id or pstack slug), `thinking`, `readonly`, `worktree`, `cwd`.
+- A task with `background: true` returns at once as `## <name>: started in background (job <id>, pane <block>)`. When the child finishes, its report arrives as its own message and wakes the parent. Foreground tasks in the same call are still awaited. Quitting, reloading or switching sessions closes unfinished background panes and marks them cancelled.
+- Known limit: `pi -p` exits when its prompt ends, which cancels its background children. Print mode is for scripts; use interactive Pi to delegate in the background.
+- Task fields: `task`, `name`, `agent` (`poteto-agent`, `comment-sicko`), `model` (Pi id or pstack slug), `thinking`, `readonly`, `worktree`, `cwd`, `background`.
 - Job files live in `~/.local/state/pi-rex-pstack/jobs/<id>/`. Worktrees live in `~/.local/state/pi-rex-pstack/worktrees/<id>/` on branch `pi-rex/<id>`.
 
 ## Configure models
