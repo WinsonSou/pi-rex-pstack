@@ -147,6 +147,18 @@ Verification:
 Known limit, to state in the README: `pi -p` exits when its prompt ends, which fires `session_shutdown` and
 cancels background children. Print mode is for scripts; interactive is for delegation.
 
+P3 landed on main at `bd128b2`. Measured: 74 ms from tool call to return with one live background child.
+Live, interactive: the foreground child returned while the background child ran, the parent answered a
+second prompt in 1 s, then the background report arrived as its own message and woke the parent. `/quit`
+closed a running background child's pane and left its record `cancelled`.
+
+Corrections found while building P3:
+- The registry has no `settled` field. Presence in the map means unsettled, so a second copy of that fact
+  would only drift.
+- `abandon` alone would let `finish()` overwrite `cancelled` with `failed`, because closing the pane makes
+  `rex wait` return. Each background job owns an `AbortController` that is aborted first.
+- Only `/quit` was checked live. Reload, new, resume and fork fire the same `session_shutdown`.
+
 ## P4. Worktree lifecycle
 
 Depends on: P2 (needs the ledger's `worktree` path to know what it owns).
