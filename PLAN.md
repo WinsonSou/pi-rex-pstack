@@ -80,8 +80,8 @@ Depends on: P2.
 Files: `extensions/rex-subagent/index.ts`, `jobs.ts`, `watch.ts` (new), `watch.test.ts` (new).
 
 The one change: `tasks[].background` (and a top-level `background` default). A background task returns its
-job id at once, and one watcher in the parent process polls `grex`-free: `rex block call program_status` for
-state, `rex wait` with a short `--for` for exit. When the job reaches `done` or `failed`, the watcher closes
+job id at once, and one watcher in the parent process polls: `rex block call program_status` for state,
+`rex wait` with a short `--for` for exit. When the job reaches `done` or `failed`, the watcher closes
 the pane, writes the report where P2's ledger says, and calls
 `pi.sendMessage({customType:"rex-subagent", content: <report>}, {deliverAs:"followUp", triggerTurn:true})`.
 
