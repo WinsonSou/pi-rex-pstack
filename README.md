@@ -20,6 +20,10 @@ Run Pi inside a Rex pane, then `/skill:poteto-mode <task>`.
 - Task fields: `task`, `name`, `agent` (`poteto-agent`, `comment-sicko`), `model` (Pi id or pstack slug), `thinking`, `readonly`, `worktree`, `cwd`, `background`.
 - Job files live in `~/.local/state/pi-rex-pstack/jobs/<id>/`. Worktrees live in `~/.local/state/pi-rex-pstack/worktrees/<id>/` on branch `pi-rex/<id>`.
 
+## Clean up worktrees
+
+A `worktree: true` child leaves its worktree and `pi-rex/<id>` branch for you to merge. `subagent_cleanup({ id })` or `subagent_cleanup({ all: true })` removes a worktree with its branch when it is clean and the branch is merged into the source repo's HEAD. Anything else is kept and named: `kept <id>: uncommitted changes|not merged|child still running (<path>)`. `force: true` removes dirty or unmerged ones too (`git branch -D`), but never a running child's. Running it twice is safe.
+
 ## Configure models
 
 Pick each agent's model in `~/.pi/agent/rex-subagent/config.json` (or `$PI_CODING_AGENT_DIR/rex-subagent/config.json`). Each entry may set `model` (Pi id or pstack slug), `thinking`, or both.

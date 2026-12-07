@@ -13,6 +13,7 @@ import { abandon, jobDir, reap, save, stateDir, type Launching, type Running } f
 import { loadConfig, resolveTask, type Config } from "./config.ts";
 import { THINKING, type Source, type Thinking } from "./models.ts";
 import { baseline, filesChanged, toolArgs, type Baseline } from "./readonly.ts";
+import { cleanup, format } from "./worktree.ts";
 
 const run = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -198,12 +199,29 @@ const subagent = (bg: Registry) => defineTool({
 function report(outcomes: Outcome[]) {
 	const text = outcomes
 		.map((o) => {
-			const meta = [o.note, o.changed, o.worktree && `worktree: ${o.worktree}`, o.block && `pane kept open: ${o.block}`, o.model].filter(Boolean);
+			const meta = [o.note, o.changed, o.worktree && `worktree: ${o.worktree} (remove with subagent_cleanup when merged)`, o.block && `pane kept open: ${o.block}`, o.model].filter(Boolean);
 			return `## ${o.name}: ${o.ok ? "done" : "failed"}\n${meta.map((m) => `> ${m}\n`).join("")}\n${o.text}`;
 		})
 		.join("\n\n");
 	return { content: [{ type: "text" as const, text }], details: { outcomes } };
 }
+
+const subagentCleanup = defineTool({
+	name: "subagent_cleanup",
+	label: "Subagent cleanup",
+	description:
+		"Remove subagent worktrees and their pi-rex/<id> branches. Pass `id` or `all: true`. Without `force`, only clean worktrees " +
+		"whose branch is merged into the source repo's HEAD are removed; the rest are kept with a reason. A running child's worktree is always kept.",
+	parameters: Type.Object({
+		id: Type.Optional(Type.String({ description: "Job id from the subagent report." })),
+		all: Type.Optional(Type.Boolean({ description: "Every worktree in the ledger." })),
+		force: Type.Optional(Type.Boolean({ description: "Also remove dirty or unmerged worktrees, deleting their branch with -D." })),
+	}),
+	async execute(_id, params) {
+		const outcomes = await cleanup(params);
+		return { content: [{ type: "text" as const, text: format(outcomes) }], details: { outcomes } };
+	},
+});
 
 export default function (pi: ExtensionAPI) {
 	const bg: Registry = registry(
@@ -212,6 +230,7 @@ export default function (pi: ExtensionAPI) {
 		(job) => (job.stop.abort(), abandon(job)),
 	);
 	pi.registerTool(subagent(bg));
+	pi.registerTool(subagentCleanup);
 	pi.on("session_shutdown", () => bg.shutdown()); // its sendMessage goes stale, so stop rather than report
 	pi.on("session_start", () => {
 		void reap().catch(() => {}); // a parent killed with SIGINT, SIGKILL or a crash leaves its panes to the next Pi
