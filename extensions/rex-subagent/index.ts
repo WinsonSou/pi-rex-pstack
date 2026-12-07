@@ -141,9 +141,12 @@ async function finish(job: Running, dir: string, meta: Meta, before: Baseline | 
 	const ok = exit === 0 && existsSync(resultFile);
 	const settled = { ...job, exitCode: exit };
 	save(ok ? { ...settled, state: "done" } : { ...settled, state: "failed" });
+	const errorFile = join(dir, "error.md");
 	const text = ok
 		? readFileSync(resultFile, "utf8")
-		: `child exited ${exit} without a result. Last screen:\n${await rex("capture", "-b", block, "--trim").catch(() => "(pane gone)")}`;
+		: existsSync(errorFile)
+			? `child's model failed: ${readFileSync(errorFile, "utf8")}`
+			: `child exited ${exit} without a result. Last screen:\n${await rex("capture", "-b", block, "--trim").catch(() => "(pane gone)")}`;
 	if (ok) await rex("block", "close", block).catch(() => {});
 	return { name, ok, text, block: ok ? undefined : block, worktree: job.worktree, ...meta, changed: await filesChanged(before) };
 }
