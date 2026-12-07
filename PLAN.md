@@ -241,6 +241,18 @@ pass on the reference solutions (`--solved`). `npm run verify` there prints PASS
 
 Result you see: a written record of the run, with the three child reports and the diff they produced.
 
+First run, 2026-12-07, session `01a24e31`: failed. Six children (three, then a retry of three) on
+`zy-nai/flash` at `thinking: medium` each got a provider 400 on their first request: `reasoning_effort must be
+an integer from 1 through 100 or low, high, xhigh, or max`. That gateway has no `medium`. The child ended with
+no text, `child.ts` wrote the empty-reply placeholder, and the parent reported `done` six times. The parent
+model then wrote the three files itself, so `npm run verify` passed without a swarm.
+
+Two fixes:
+- Ours, landed: a child whose last assistant message has `stopReason: "error"` writes `error.md`, and the
+  parent reports `failed` with the provider's message. Verified by rerunning the same model and level.
+- The user's config: add `"thinkingLevelMap": { "medium": "high" }` to `zy-nai/flash` in `models.json`.
+  Verified: `pi --model zy-nai/flash --thinking medium` then answers.
+
 Verification:
 - [ ] Unit: n/a, this PR is the integration check.
 - [ ] Live: the run completes; every child returns a report; no pane is left open; the final diff is reviewed by hand.
