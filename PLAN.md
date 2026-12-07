@@ -178,6 +178,20 @@ Verification:
 - [ ] Live: the v0.1 worktree test again, then cleanup, then `git worktree list` and `git branch` show neither.
 - [ ] Perf: n/a, no runtime path change.
 
+P4 landed on main at `b2cea1a`. `subagent_cleanup({ id | all, force? })` decides with a pure function over
+gathered facts: a live child is always kept, even with force; dirty is kept as `uncommitted changes`;
+unmerged is kept as `not merged`; force removes both. Live: kept as `not merged`, then removed after the
+merge, then `nothing to clean up`. Used on the real ledger, it removed the P4 child's own merged worktree and
+branch, and a second run changed nothing.
+
+Corrections found while building P4:
+- "Merged" means `git merge-base --is-ancestor pi-rex/<id> HEAD` in the source repo. A branch with no commits
+  counts as merged, because nothing is lost.
+- Pointing `XDG_STATE_HOME` at a temp dir also moves Rex's own state, so `rex split` started children without
+  the login PATH (`pi: command not found`). It matters for tests that isolate the ledger. A user who sets
+  `XDG_STATE_HOME` everywhere is unaffected, because Rex and this package agree. A separate
+  `PI_REX_STATE_DIR` override would remove the coupling if tests keep tripping on it.
+
 ## P5. Read-only enforcement
 
 Depends on: nothing.
