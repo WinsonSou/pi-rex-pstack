@@ -103,7 +103,7 @@ test("width below 1 throws RangeError", () => assert.throws(() => wrapText("x", 
 
 const task = `# Swarm task: fill in three utilities
 
-Each slice below is independent. A worker owns exactly two files, \`src/<slice>.js\` and nothing else, and
+Each slice below is independent. A worker owns exactly one file, \`src/<slice>.js\`, and
 must make \`test/<slice>.test.js\` pass without editing the test.
 
 Done predicate: \`npm run verify\` prints PASS for all three slices, and \`git diff --stat\` against the
