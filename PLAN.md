@@ -253,10 +253,18 @@ Two fixes:
 - The user's config: add `"thinkingLevelMap": { "medium": "high" }` to `zy-nai/flash` in `models.json`.
   Verified: `pi --model zy-nai/flash --thinking medium` then answers.
 
+Second run, 2026-12-07, session `01a24e38`: passed. Three `poteto-agent` children on `zy-nai/flash` at
+`thinking: high`, each with `worktree: true`. Each child's own session shows real tool use and no model
+errors (7 to 11 tool calls each, one `write` per slice). Each committed `feat(<slice>): implement` on its
+`pi-rex/<id>` branch. The parent merged all three, `npm run verify` printed PASS for all three slices, the
+diff against the base touched only the three `src/` files, `subagent_cleanup all` removed three worktrees and
+branches, and no pane was left open.
+
 Verification:
-- [ ] Unit: n/a, this PR is the integration check.
-- [ ] Live: the run completes; every child returns a report; no pane is left open; the final diff is reviewed by hand.
-- [ ] Perf: wall clock for the three-child swarm, recorded next to v0.1's serial time as a baseline.
+- [x] Unit: n/a, this PR is the integration check.
+- [x] Live: the run completes; every child returns a report; no pane is left open; the final diff is reviewed by hand.
+- [x] Perf: 25 s wall clock from the `subagent` call to its result for three parallel children. No serial
+  baseline was measured, so this is a reference number, not a speedup claim.
 
 ## P8. Configure which model each subagent uses
 
