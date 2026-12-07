@@ -235,7 +235,9 @@ Depends on: P2, P3, P5, P6.
 Files: `README.md`, plus whatever the run exposes.
 
 The one change: run `/skill:poteto-mode swarm` on a small real task in a scratch repo, with three children
-via `subagent`, and fix what breaks. This is the first time the whole loop runs as a user runs it.
+via `subagent`, and fix what breaks. The task is `node scripts/swarm-fixture.mjs <dir>`: three independent
+slices (`slugify`, `parseDuration`, `wrapText`), one `src/` file each, with tests that fail on the stubs and
+pass on the reference solutions (`--solved`). `npm run verify` there prints PASS or FAIL per slice. This is the first time the whole loop runs as a user runs it.
 
 Result you see: a written record of the run, with the three child reports and the diff they produced.
 
