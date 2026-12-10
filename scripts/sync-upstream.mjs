@@ -37,9 +37,12 @@ const src = mkdtempSync(join(tmpdir(), "pstack-upstream-"));
 git(src, "init", "-q");
 git(src, "remote", "add", "origin", REPO);
 git(src, "sparse-checkout", "set", "pstack", "harness/pstack/claude-code/skills");
-git(src, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref);
-git(src, "checkout", "-q", "FETCH_HEAD");
-const commit = git(src, "rev-parse", "HEAD");
+// Full history, no blobs: enough to find the last commit that touched pstack/.
+git(src, "fetch", "-q", "--filter=blob:none", "origin", ref);
+// Pin the last commit that changed what this script reads, not the ref's head, so an upstream commit
+// elsewhere in cursor/plugins changes nothing here (links into upstream embed this sha).
+const commit = git(src, "log", "-1", "--format=%H", "FETCH_HEAD", "--", "pstack", "harness/pstack/claude-code/skills");
+git(src, "checkout", "-q", commit);
 const date = git(src, "log", "-1", "--format=%cI");
 const UP = join(src, "pstack");
 const version = JSON.parse(readFileSync(join(UP, "plugin.json"), "utf8")).version;
