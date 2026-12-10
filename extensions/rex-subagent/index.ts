@@ -11,6 +11,7 @@ import { Type } from "typebox";
 import { registry } from "./background.ts";
 import { abandon, jobDir, list, reap, save, stateDir, type Launching, type Running } from "./jobs.ts";
 import { loadConfig, resolveTask, type Config } from "./config.ts";
+import { DEFAULT_MAX_DEPTH, DEPTH_ENV, depth, refuse } from "./depth.ts";
 import { THINKING, type Source, type Thinking } from "./models.ts";
 import { baseline, filesChanged, toolArgs, type Baseline } from "./readonly.ts";
 import { cleanup, format } from "./worktree.ts";
@@ -99,11 +100,13 @@ async function start(t: Type.Static<typeof Task>, cfg: Config, anchor: string, s
 	writeFileSync(join(dir, "brief.md"), t.task);
 	piArgs.push("--", t.task); // "--" so a brief starting with "/" or "@" stays a message
 
+	// Rex panes do not inherit this process's env, so a child would otherwise read ~/.pi/agent, not the parent's agent dir.
+	const agentDir = process.env.PI_CODING_AGENT_DIR ? ["--env", `PI_CODING_AGENT_DIR=${process.env.PI_CODING_AGENT_DIR}`] : [];
 	let block: string;
 	try {
 		const out = JSON.parse(
 			await rex("split", "-b", anchor, "--split", split, "--focus=false", "--keep-open", "--json", "--label", name,
-				"-c", cwd, "--env", `PI_REX_JOB_DIR=${dir}`, "--", "pi", ...piArgs),
+				"-c", cwd, "--env", `PI_REX_JOB_DIR=${dir}`, "--env", `${DEPTH_ENV}=${depth() + 1}`, ...agentDir, "--", "pi", ...piArgs),
 		);
 		block = out.block_ids[0];
 	} catch (e) {
@@ -167,6 +170,8 @@ const subagent = (bg: Registry) => defineTool({
 		const anchor = process.env.REX_BLOCK;
 		if (!anchor) throw new Error("subagent needs Pi running inside a Rex pane (REX_BLOCK is unset).");
 		const cfg = loadConfig(); // a malformed config fails the whole call once, naming its path
+		const refused = refuse(depth(), cfg.maxDepth ?? DEFAULT_MAX_DEPTH);
+		if (refused) throw new Error(refused); // before any worktree, record or pane exists
 		await reap().catch(() => {}); // panes left by a parent that died before this one started
 		onUpdate?.({ content: [{ type: "text", text: `launching ${params.tasks.length} child pane(s)` }], details: {} });
 		// First child opens right of the caller; each later one splits below the previous child.

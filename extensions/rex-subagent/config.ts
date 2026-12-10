@@ -16,6 +16,8 @@ export interface Config {
 	confirmExternalActions?: boolean;
 	/** Add poteto-mode's routing rule to every session's prompt. Off when missing. */
 	autoPotetoMode?: boolean;
+	/** How deep subagents may nest; the top Pi is depth 0. Unset means DEFAULT_MAX_DEPTH. */
+	maxDepth?: number;
 }
 
 export const configPath = () =>
@@ -58,6 +60,10 @@ export function loadConfig(file = configPath()): Config {
 	if (raw.autoPotetoMode !== undefined) {
 		if (typeof raw.autoPotetoMode !== "boolean") throw new Error(`${file}: autoPotetoMode must be a boolean`);
 		out.autoPotetoMode = raw.autoPotetoMode;
+	}
+	if (raw.maxDepth !== undefined) {
+		if (!Number.isInteger(raw.maxDepth) || (raw.maxDepth as number) < 0) throw new Error(`${file}: maxDepth must be a non-negative integer`);
+		out.maxDepth = raw.maxDepth as number;
 	}
 	return out;
 }
