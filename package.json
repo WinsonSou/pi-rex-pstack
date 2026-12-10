@@ -1,6 +1,6 @@
 {
   "name": "pi-rex-pstack",
-  "version": "0.1.0",
+  "version": "0.15.51-pi.0",
   "description": "pstack skills for Pi, with subagents that run in Rex panes.",
   "license": "MIT",
   "type": "module",

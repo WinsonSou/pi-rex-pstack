@@ -5,6 +5,9 @@
 //
 //   node scripts/sync-upstream.mjs [ref]        fetch ref (default main), rewrite pstack/
 //   node scripts/sync-upstream.mjs --check      fail if pstack/ differs from its pinned UPSTREAM commit
+//
+// package.json's version is `<upstream plugin.json version>-pi.<n>`. Sync resets n to 0 when the upstream
+// version changes; a local-only release bumps n by hand (`npm version prerelease --preid pi`).
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +42,11 @@ git(src, "checkout", "-q", "FETCH_HEAD");
 const commit = git(src, "rev-parse", "HEAD");
 const date = git(src, "log", "-1", "--format=%cI");
 const UP = join(src, "pstack");
+const version = JSON.parse(readFileSync(join(UP, "plugin.json"), "utf8")).version;
+const PKG = join(ROOT, "package.json");
+const pkgText = readFileSync(PKG, "utf8");
+const pkgVersion = JSON.parse(pkgText).version;
+const tied = pkgVersion.startsWith(`${version}-pi.`) && /^\d+$/.test(pkgVersion.slice(version.length + 4));
 
 // 2. The adapter must map every Cursor name upstream's Claude Code adapter maps. Upstream CI keeps that
 // adapter complete, so mirroring its first-column keys keeps ours complete too.
@@ -54,7 +62,7 @@ const stage = mkdtempSync(join(tmpdir(), "pstack-render-"));
 for (const p of COPY) cpSync(join(UP, p), join(stage, p), { recursive: true });
 for (const s of SKIP_SKILLS) rmSync(join(stage, "skills", s), { recursive: true, force: true });
 cpSync(ADAPTER_SRC, join(stage, ADAPTER));
-writeFileSync(join(stage, "UPSTREAM"), `${REPO}/tree/${commit}/pstack\ncommit ${commit}\ndate ${date}\n`);
+writeFileSync(join(stage, "UPSTREAM"), `${REPO}/tree/${commit}/pstack\ncommit ${commit}\nversion ${version}\ndate ${date}\n`);
 
 const line = `In Pi, read [the Pi adapter](../../${ADAPTER}) once per session before you follow this skill. It maps the Cursor names in pstack skills to Pi and Rex.`;
 // Wrap exactly the skills upstream wraps for Claude Code: its generator already classifies which use Cursor names.
@@ -89,16 +97,18 @@ if (check) {
 	const all = [...new Set([...files(stage), ...files(OUT)])];
 	const drift = all.filter((f) => !existsSync(join(stage, f)) || !existsSync(join(OUT, f)) || !readFileSync(join(stage, f)).equals(readFileSync(join(OUT, f))));
 	for (const f of drift.slice(0, 20)) console.log(`pstack/${f}`);
-	if (drift.length) {
-		console.log("pstack/ differs from its pinned upstream render. Run `node scripts/sync-upstream.mjs <commit>`; never edit pstack/ by hand.");
-		process.exit(1);
-	}
-	console.log(`pstack/ matches ${commit.slice(0, 12)}.`);
+	if (!tied) console.log(`package.json version ${pkgVersion} is not ${version}-pi.<n> (upstream ${version}).`);
+	if (drift.length) console.log("pstack/ differs from its pinned upstream render. Run `node scripts/sync-upstream.mjs <commit>`; never edit pstack/ by hand.");
+	if (drift.length || !tied) process.exit(1);
+	console.log(`pstack/ matches ${commit.slice(0, 12)} (v${version}); package is ${pkgVersion}.`);
 } else {
 	rmSync(OUT, { recursive: true, force: true });
 	cpSync(stage, OUT, { recursive: true });
+	// Rewrite only the version line so the rest of package.json keeps its formatting.
+	const next = tied ? pkgVersion : `${version}-pi.0`;
+	if (!tied) writeFileSync(PKG, pkgText.replace(/("version":\s*)"[^"]*"/, `$1"${next}"`));
 	const n = readdirSync(join(OUT, "skills")).length;
-	console.log(`synced ${commit.slice(0, 12)} (${date}): ${n} skills, ${wrapped} with the Pi adapter line`);
+	console.log(`synced ${commit.slice(0, 12)} v${version} (${date}): ${n} skills, ${wrapped} with the Pi adapter line; package ${next}`);
 }
 rmSync(src, { recursive: true, force: true });
 rmSync(stage, { recursive: true, force: true });

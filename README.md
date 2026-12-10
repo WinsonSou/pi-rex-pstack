@@ -48,7 +48,7 @@ Model and thinking are each taken from the first that sets one: the task's `mode
 
 ## Staying current with upstream
 
-`pstack/` is generated. Never edit it.
+`pstack/` is generated. Never edit it. `pstack/UPSTREAM` names the upstream pstack release (`version`), commit and date it carries. The package version is that release plus `-pi.<n>`: sync resets `n` to 0 on a new release, and `npm version prerelease --preid pi` bumps it for a local-only change.
 
 ```sh
 npm run sync            # pull cursor/plugins main into pstack/, pin the commit in pstack/UPSTREAM
