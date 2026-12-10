@@ -10,6 +10,12 @@ pi remove npm:@casualjim/pi-pstack  # same skills
 
 Run Pi inside a Rex pane, then `/skill:poteto-mode <task>`.
 
+## Poteto Mode
+
+`/skill:poteto-mode <task>` or `/poteto-mode <task>` turns on sticky Poteto Mode. The footer shows
+`pstack: poteto mode`, every later turn is reminded to keep following the skill, and the setting survives
+`pi --continue`. `/poteto-mode off` turns it off. Ported from `@casualjim/pi-pstack`.
+
 ## How it works
 
 - `subagent({ tasks: [...] })` opens one `rex split` pane per task beside you, each running a child `pi` with the brief. The call blocks until all children finish and returns their final answers.

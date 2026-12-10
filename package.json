@@ -7,11 +7,11 @@
   "keywords": ["pi-package", "pi", "rex", "pstack", "subagent"],
   "files": ["extensions/", "pstack/", "docs/", "README.md", "LICENSE"],
   "pi": {
-    "extensions": ["./extensions/rex-subagent/index.ts"],
+    "extensions": ["./extensions/rex-subagent/index.ts", "./extensions/poteto-mode/index.ts"],
     "skills": ["./pstack/skills"]
   },
   "scripts": {
-    "test": "node --test extensions/rex-subagent/*.test.ts",
+    "test": "node --test extensions/*/*.test.ts",
     "typecheck": "tsc",
     "check": "npm run typecheck && npm test && npm run sync:check",
     "sync": "node scripts/sync-upstream.mjs",
