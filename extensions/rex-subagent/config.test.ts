@@ -98,3 +98,14 @@ test("confirmExternalActions: a boolean is kept, anything else is dropped", () =
 	write({ confirmExternalActions: "no" });
 	assert.equal(loadConfig().confirmExternalActions, undefined);
 });
+
+test("a config agent model may be a list", () => {
+	write({ agents: { "comment-sicko": { model: "claude-code/claude-opus-5-5, wskn-flare/DeepSeek-V4.1-Flash" } } });
+	const r = resolveTask({ agent: "comment-sicko" }, {}, parent, available, loadConfig());
+	assert.deepEqual(r, {
+		model: "claude-code/claude-opus-5-5",
+		fallbacks: ["wskn-flare/DeepSeek-V4.1-Flash"],
+		thinking: "medium",
+		source: { model: "config agent", thinking: "parent" },
+	});
+});
