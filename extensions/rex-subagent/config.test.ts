@@ -71,3 +71,10 @@ test("perf: config load plus resolution for one task is under 5 ms", () => {
 	console.log(`perf: config load + resolve = ${ms.toFixed(3)} ms`);
 	assert.ok(ms < 5, `${ms} ms`);
 });
+
+test("confirmExternalActions: a boolean is kept, anything else is dropped", () => {
+	write({ confirmExternalActions: false });
+	assert.equal(loadConfig().confirmExternalActions, false);
+	write({ confirmExternalActions: "no" });
+	assert.equal(loadConfig().confirmExternalActions, undefined);
+});

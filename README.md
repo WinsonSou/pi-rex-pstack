@@ -30,6 +30,10 @@ Run Pi inside a Rex pane, then `/skill:poteto-mode <task>`.
 
 A `worktree: true` child leaves its worktree and `pi-rex/<id>` branch for you to merge. `subagent_cleanup({ id })` or `subagent_cleanup({ all: true })` removes a worktree with its branch when it is clean and the branch is merged into the source repo's HEAD. Anything else is kept and named: `kept <id>: uncommitted changes|not merged|child still running (<path>)`. `force: true` removes dirty or unmerged ones too (`git branch -D`), but never a running child's. Running it twice is safe.
 
+## Confirm external actions
+
+Before the agent runs a bash command that pushes (`git push`), changes a pull request (`gh pr create|edit|merge|close`, `gt submit|merge|create`), changes infrastructure (`terraform|tofu apply|destroy`, `kubectl apply|delete|rollout`), deploys (`vercel|flyctl|railway deploy|promote`) or deletes recursively (`rm -r`), Pi asks you to confirm. Declining blocks the command and tells the model why. With no UI (`pi -p`) or inside a subagent, nobody can answer, so the command is blocked. Matching is textual, so `git push` inside a quoted message also asks. Turn the guard off with `"confirmExternalActions": false` at the top level of the config file below; a missing or malformed value keeps it on. Ported from [@casualjim/pi-pstack](https://github.com/casualjim/pi-pstack) (MIT).
+
 ## Configure models
 
 Pick each agent's model in `~/.pi/agent/rex-subagent/config.json` (or `$PI_CODING_AGENT_DIR/rex-subagent/config.json`). Each entry may set `model` (Pi id or pstack slug), `thinking`, or both.
