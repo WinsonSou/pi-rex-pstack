@@ -14,6 +14,8 @@ export interface Config {
 	agents?: Record<string, ConfigLevel>;
 	/** The guard extension's switch; only `false` turns it off. */
 	confirmExternalActions?: boolean;
+	/** Add poteto-mode's routing rule to every session's prompt. Off when missing. */
+	autoPotetoMode?: boolean;
 }
 
 export const configPath = () =>
@@ -53,6 +55,10 @@ export function loadConfig(file = configPath()): Config {
 	}
 	// A non-boolean is dropped, not thrown, so a typo keeps the guard on and the models still load.
 	if (typeof raw.confirmExternalActions === "boolean") out.confirmExternalActions = raw.confirmExternalActions;
+	if (raw.autoPotetoMode !== undefined) {
+		if (typeof raw.autoPotetoMode !== "boolean") throw new Error(`${file}: autoPotetoMode must be a boolean`);
+		out.autoPotetoMode = raw.autoPotetoMode;
+	}
 	return out;
 }
 

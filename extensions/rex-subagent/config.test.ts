@@ -62,6 +62,15 @@ test("malformed JSON and a wrong field type throw, naming the file", () => {
 	assert.throws(() => loadConfig(), (e: Error) => e.message.startsWith(`${file}: agents.x thinking must be one of`));
 });
 
+test("autoPotetoMode is off when missing and must be a boolean", () => {
+	write({});
+	assert.equal(loadConfig().autoPotetoMode, undefined);
+	write({ autoPotetoMode: true });
+	assert.equal(loadConfig().autoPotetoMode, true);
+	write({ autoPotetoMode: "yes" });
+	assert.throws(() => loadConfig(), { message: `${file}: autoPotetoMode must be a boolean` });
+});
+
 test("perf: config load plus resolution for one task is under 5 ms", () => {
 	write({ default: { model: "claude-code/claude-opus-5-5", thinking: "high" }, agents: { "comment-sicko": { model: "wskn-flare/DeepSeek-V4.1-Flash" } } });
 	resolveTask({ agent: "comment-sicko" }, {}, parent, available, loadConfig()); // warm
