@@ -46,6 +46,10 @@ Pick each agent's model in `~/.pi/agent/rex-subagent/config.json` (or `$PI_CODIN
 
 Model and thinking are each taken from the first that sets one: the task's `model`/`thinking`, then `agents.<agent>`, then the role file's `model:` line, then `default`, then the parent. Every report says which ran, such as `> model: wskn-flare/DeepSeek-V4.1-Flash low (config agent, thinking: parent)`. An unknown Pi id in the config fails that task, naming the file.
 
+## Route into poteto-mode automatically
+
+Set `"autoPotetoMode": true` at the top level of the same `config.json` to add a short routing rule to every session's prompt: tasks that touch more than one file, change a signature others call, involve a design choice, or chase an unknown bug or perf issue go through poteto-mode; smaller ones are done directly. When the model reads the poteto-mode skill, the sticky mode and its `pstack: poteto mode` footer turn on as if you had typed `/skill:poteto-mode`. Off when missing. Your own instructions (AGENTS.md, direct requests) win over the rule.
+
 ## Staying current with upstream
 
 `pstack/` is generated. Never edit it.

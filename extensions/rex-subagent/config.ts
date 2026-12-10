@@ -12,6 +12,8 @@ export interface ConfigLevel {
 export interface Config {
 	default?: ConfigLevel;
 	agents?: Record<string, ConfigLevel>;
+	/** Add poteto-mode's routing rule to every session's prompt. Off when missing. */
+	autoPotetoMode?: boolean;
 }
 
 export const configPath = () =>
@@ -48,6 +50,10 @@ export function loadConfig(file = configPath()): Config {
 	if (raw.agents !== undefined) {
 		if (!isObject(raw.agents)) throw new Error(`${file}: agents must be an object`);
 		out.agents = Object.fromEntries(Object.entries(raw.agents).map(([k, v]) => [k, level(v, `agents.${k}`, file)]));
+	}
+	if (raw.autoPotetoMode !== undefined) {
+		if (typeof raw.autoPotetoMode !== "boolean") throw new Error(`${file}: autoPotetoMode must be a boolean`);
+		out.autoPotetoMode = raw.autoPotetoMode;
 	}
 	return out;
 }
