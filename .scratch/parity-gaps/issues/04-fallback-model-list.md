@@ -6,12 +6,12 @@ Only a provider error on the child's model counts. A child that ran and reported
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A model value may be a comma-separated list in every place a model is accepted today, and every entry is validated before the first pane opens
-- [ ] A provider error on the child's model relaunches the task with the next model; the failed attempt's pane is closed and its ledger record says why
-- [ ] A child that ran and failed, or was cancelled, is never relaunched
-- [ ] The report lists each attempt, for example `model: zy-nai/flash failed (400 …), wskn-flare/DeepSeek-V4.1-Flash done`
-- [ ] Works for background children: only the final attempt sends a completion message
-- [ ] Unit test over the resolver and the retry decision: list parsing, which outcomes retry, last model exhausted
-- [ ] Live: a list whose first entry is `zy-nai/flash` at a thinking level that gateway rejects finishes on the second entry
+- [x] A model value may be a comma-separated list in every place a model is accepted today, and every entry is validated before the first pane opens
+- [x] A provider error on the child's model relaunches the task with the next model; the failed attempt's pane is closed and its ledger record says why
+- [x] A child that ran and failed, or was cancelled, is never relaunched
+- [x] The report lists each attempt, for example `model: zy-nai/flash failed (400 …), wskn-flare/DeepSeek-V4.1-Flash done`
+- [x] Works for background children: only the final attempt sends a completion message
+- [x] Unit test over the resolver and the retry decision: list parsing, which outcomes retry, last model exhausted
+- [x] Live: a list whose first entry is `zy-nai/flash` at a thinking level that gateway rejects finishes on the second entry

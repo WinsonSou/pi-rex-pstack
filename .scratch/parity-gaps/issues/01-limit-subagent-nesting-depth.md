@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] First, prove the gap: a live child asked to call `subagent` once either succeeds (gap confirmed) or does not have the tool (gap absent, close this ticket with that evidence)
-- [ ] Each child is told its depth, one more than its parent's
-- [ ] A `subagent` call at the limit fails before any worktree, ledger record or pane exists, and the report says which depth was refused and what the limit is
-- [ ] The limit has a default of 3 and can be changed in the rex-subagent config file
-- [ ] Unit test over the depth check: below the limit allowed, at the limit refused, an unset or malformed depth treated as the parent (depth 0)
-- [ ] Live: a child at depth 1 can spawn a grandchild; with the limit set to 1, the same request is refused and no extra pane appears
+- [x] First, prove the gap: a live child asked to call `subagent` once either succeeds (gap confirmed) or does not have the tool (gap absent, close this ticket with that evidence)
+- [x] Each child is told its depth, one more than its parent's
+- [x] A `subagent` call at the limit fails before any worktree, ledger record or pane exists, and the report says which depth was refused and what the limit is
+- [x] The limit has a default of 3 and can be changed in the rex-subagent config file
+- [x] Unit test over the depth check: below the limit allowed, at the limit refused, an unset or malformed depth treated as the parent (depth 0)
+- [x] Live: a child at depth 1 can spawn a grandchild; with the limit set to 1, the same request is refused and no extra pane appears

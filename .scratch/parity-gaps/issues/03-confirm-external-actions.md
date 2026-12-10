@@ -6,12 +6,12 @@ Commands covered, matching casualjim's list: `git push`, `gh pr create|edit|merg
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each covered command prompts for confirmation in an interactive session, and a declined prompt blocks the command with a reason the model can read
-- [ ] In a session with no UI the command is blocked, never silently run
-- [ ] Commands that only look similar are not caught (for example `git push` inside a quoted commit message is acceptable to catch, but `git status` or `rm file.txt` must not be)
-- [ ] A config setting turns the guard off; a missing or malformed setting keeps it on
-- [ ] It applies inside child subagents too, where a child with no way to ask is blocked
-- [ ] Unit test over the command matcher: every covered command matched, a list of near misses not matched
-- [ ] Live: an interactive session asked to `git push` to a scratch remote shows the confirmation, and declining leaves the remote unchanged
+- [x] Each covered command prompts for confirmation in an interactive session, and a declined prompt blocks the command with a reason the model can read
+- [x] In a session with no UI the command is blocked, never silently run
+- [x] Commands that only look similar are not caught (for example `git push` inside a quoted commit message is acceptable to catch, but `git status` or `rm file.txt` must not be)
+- [x] A config setting turns the guard off; a missing or malformed setting keeps it on
+- [x] It applies inside child subagents too, where a child with no way to ask is blocked
+- [x] Unit test over the command matcher: every covered command matched, a list of near misses not matched
+- [x] Live: an interactive session asked to `git push` to a scratch remote shows the confirmation, and declining leaves the remote unchanged

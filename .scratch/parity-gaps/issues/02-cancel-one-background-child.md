@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `subagent_cancel({ id })` stops the named background child, closes its pane, and leaves its ledger record `cancelled`
-- [ ] No completion message for that child arrives afterwards, even if the child was about to finish
-- [ ] An id that is unknown, already finished, or belongs to a foreground child returns a clear message and changes nothing
-- [ ] Cancelling the same id twice gives the same end state with no error
-- [ ] Unit test over the background registry: cancel removes exactly one job and the others still report
-- [ ] Live: start two background children, cancel one, and the other's report still arrives as its own message
+- [x] `subagent_cancel({ id })` stops the named background child, closes its pane, and leaves its ledger record `cancelled`
+- [x] No completion message for that child arrives afterwards, even if the child was about to finish
+- [x] An id that is unknown, already finished, or belongs to a foreground child returns a clear message and changes nothing
+- [x] Cancelling the same id twice gives the same end state with no error
+- [x] Unit test over the background registry: cancel removes exactly one job and the others still report
+- [x] Live: start two background children, cancel one, and the other's report still arrives as its own message

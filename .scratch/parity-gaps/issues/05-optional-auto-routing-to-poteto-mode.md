@@ -6,11 +6,11 @@ The setting is off by default, so nothing changes for a user who does not opt in
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] With the setting off, the system prompt is unchanged
-- [ ] With the setting on, the routing rule is in every session's prompt, added as a prompt section so the provider's prompt cache is kept
-- [ ] When the model reads the poteto-mode skill because of the rule, the sticky mode turns on and the footer shows `pstack: poteto mode`
-- [ ] The rule text says that user instructions (AGENTS.md, direct requests) win
-- [ ] Unit test: prompt contains the rule only when the setting is on
-- [ ] Live: with the setting on, a two-file change request enters poteto-mode and a one-line question does not
+- [x] With the setting off, the system prompt is unchanged
+- [x] With the setting on, the routing rule is in every session's prompt, added as a prompt section so the provider's prompt cache is kept
+- [x] When the model reads the poteto-mode skill because of the rule, the sticky mode turns on and the footer shows `pstack: poteto mode`
+- [x] The rule text says that user instructions (AGENTS.md, direct requests) win
+- [x] Unit test: prompt contains the rule only when the setting is on
+- [x] Live: with the setting on, a two-file change request enters poteto-mode and a one-line question does not

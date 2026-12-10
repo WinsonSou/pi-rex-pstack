@@ -2,7 +2,7 @@
 
 **What to build:** move the vendored pstack skills from the pinned `ab87fbc` (5 Dec 2026) to current cursor/plugins `main` (`317409e` when this ticket was written), and fix whatever the sync reports. The weekly sync workflow has never run because the repo is not on GitHub, so this is done by hand once.
 
-**Blocked by:** 06 (so the first real sync records the version).
+**Blocked by:** 06 (done, so this can start).
 
 **Status:** ready-for-agent
 

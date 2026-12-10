@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The UPSTREAM record gains a `version` line with upstream's `plugin.json` version
-- [ ] `npm run sync` keeps the package version's major.minor.patch tied to upstream's, decided and written down in the ticket's PR (for example `0.15.51` plus a local suffix), so a local-only change can still bump it
-- [ ] `npm run sync:check` still passes on an unchanged tree, and fails if the version line is edited by hand
-- [ ] The README says where to read the upstream version
+- [x] The UPSTREAM record gains a `version` line with upstream's `plugin.json` version
+- [x] `npm run sync` keeps the package version's major.minor.patch tied to upstream's, decided and written down in the ticket's PR (for example `0.15.51` plus a local suffix), so a local-only change can still bump it
+- [x] `npm run sync:check` still passes on an unchanged tree, and fails if the version line is edited by hand
+- [x] The README says where to read the upstream version
