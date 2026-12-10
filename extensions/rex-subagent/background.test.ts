@@ -56,3 +56,28 @@ test("shutdown abandons unsettled jobs, which emit nothing afterward; a settled 
 	assert.deepEqual(sent, ["settled report"]);
 	assert.equal(bg.running.size, 0);
 });
+
+test("cancel stops exactly one job, drops its late report, and the others still report", async () => {
+	const { bg, sent, abandoned } = setup();
+	let finishA!: (s: string) => void;
+	let finishB!: (s: string) => void;
+	bg.add(job("a"), new Promise<string>((r) => (finishA = r)));
+	bg.add(job("b"), new Promise<string>((r) => (finishB = r)));
+	assert.equal((await bg.cancel("a"))?.id, "a");
+	assert.deepEqual([...bg.running.keys()], ["b"]);
+	finishA("a report");
+	finishB("b report");
+	await tick();
+	assert.deepEqual(sent, ["b report"]);
+	assert.deepEqual(abandoned, ["a"]);
+});
+
+test("cancelling an unknown or already cancelled id changes nothing", async () => {
+	const { bg, sent, abandoned } = setup();
+	bg.add(job("a"), new Promise<string>(() => {}));
+	assert.equal(await bg.cancel("nope"), undefined);
+	await bg.cancel("a");
+	assert.equal(await bg.cancel("a"), undefined);
+	assert.deepEqual(abandoned, ["a"]);
+	assert.deepEqual(sent, []);
+});

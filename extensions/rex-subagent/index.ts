@@ -9,7 +9,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { registry } from "./background.ts";
-import { abandon, jobDir, reap, save, stateDir, type Launching, type Running } from "./jobs.ts";
+import { abandon, jobDir, list, reap, save, stateDir, type Launching, type Running } from "./jobs.ts";
 import { loadConfig, resolveTask, type Config } from "./config.ts";
 import { THINKING, type Source, type Thinking } from "./models.ts";
 import { baseline, filesChanged, toolArgs, type Baseline } from "./readonly.ts";
@@ -226,6 +226,25 @@ const subagentCleanup = defineTool({
 	},
 });
 
+const subagentCancel = (bg: Registry) => defineTool({
+	name: "subagent_cancel",
+	label: "Subagent cancel",
+	description: "Stop one running background child by its job id: closes its pane, marks it cancelled, and no report arrives for it.",
+	parameters: Type.Object({ id: Type.String({ description: "Job id the subagent call printed when it started the child." }) }),
+	async execute(_id, { id }) {
+		const job = await bg.cancel(id);
+		const state = job ? "cancelled" : list().find((j) => j.id === id)?.state;
+		const text = job
+			? `cancelled ${job.name} (job ${id}, pane ${job.block} closed)`
+			: !state
+				? `no job ${id}; nothing changed`
+				: state === "launching" || state === "running"
+					? `job ${id} is not a background child of this session; nothing changed (Escape cancels a foreground call)`
+					: `job ${id} already ${state}; nothing changed`;
+		return { content: [{ type: "text" as const, text }], details: { id, state } };
+	},
+});
+
 export default function (pi: ExtensionAPI) {
 	const bg: Registry = registry(
 		(content) => void pi.sendMessage({ customType: "rex-subagent", content, display: true }, { deliverAs: "followUp", triggerTurn: true }),
@@ -234,6 +253,7 @@ export default function (pi: ExtensionAPI) {
 	);
 	pi.registerTool(subagent(bg));
 	pi.registerTool(subagentCleanup);
+	pi.registerTool(subagentCancel(bg));
 	pi.on("session_shutdown", () => bg.shutdown()); // its sendMessage goes stale, so stop rather than report
 	pi.on("session_start", () => {
 		void reap().catch(() => {}); // a parent killed with SIGINT, SIGKILL or a crash leaves its panes to the next Pi
