@@ -4,9 +4,9 @@
 
 **Blocked by:** 06 (done, so this can start).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `npm run sync` completes; any new Cursor name it reports is mapped in the Pi adapter, keeping the left column in upstream's wording
-- [ ] Skills added or removed upstream are listed in the commit message
-- [ ] `npm run check` passes
-- [ ] The poteto-mode footer and a one-child `subagent` run still work in a live session after the sync
+- [x] `npm run sync` completes; any new Cursor name it reports is mapped in the Pi adapter, keeping the left column in upstream's wording
+- [x] Skills added or removed upstream are listed in the commit message
+- [x] `npm run check` passes
+- [x] The poteto-mode footer and a one-child `subagent` run still work in a live session after the sync
