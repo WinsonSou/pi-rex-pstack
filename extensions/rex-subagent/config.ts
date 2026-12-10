@@ -12,6 +12,8 @@ export interface ConfigLevel {
 export interface Config {
 	default?: ConfigLevel;
 	agents?: Record<string, ConfigLevel>;
+	/** The guard extension's switch; only `false` turns it off. */
+	confirmExternalActions?: boolean;
 }
 
 export const configPath = () =>
@@ -49,6 +51,8 @@ export function loadConfig(file = configPath()): Config {
 		if (!isObject(raw.agents)) throw new Error(`${file}: agents must be an object`);
 		out.agents = Object.fromEntries(Object.entries(raw.agents).map(([k, v]) => [k, level(v, `agents.${k}`, file)]));
 	}
+	// A non-boolean is dropped, not thrown, so a typo keeps the guard on and the models still load.
+	if (typeof raw.confirmExternalActions === "boolean") out.confirmExternalActions = raw.confirmExternalActions;
 	return out;
 }
 
