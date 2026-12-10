@@ -12,6 +12,8 @@ export interface ConfigLevel {
 export interface Config {
 	default?: ConfigLevel;
 	agents?: Record<string, ConfigLevel>;
+	/** How deep subagents may nest; the top Pi is depth 0. Unset means DEFAULT_MAX_DEPTH. */
+	maxDepth?: number;
 }
 
 export const configPath = () =>
@@ -48,6 +50,10 @@ export function loadConfig(file = configPath()): Config {
 	if (raw.agents !== undefined) {
 		if (!isObject(raw.agents)) throw new Error(`${file}: agents must be an object`);
 		out.agents = Object.fromEntries(Object.entries(raw.agents).map(([k, v]) => [k, level(v, `agents.${k}`, file)]));
+	}
+	if (raw.maxDepth !== undefined) {
+		if (!Number.isInteger(raw.maxDepth) || (raw.maxDepth as number) < 0) throw new Error(`${file}: maxDepth must be a non-negative integer`);
+		out.maxDepth = raw.maxDepth as number;
 	}
 	return out;
 }

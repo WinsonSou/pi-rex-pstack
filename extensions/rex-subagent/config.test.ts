@@ -62,6 +62,17 @@ test("malformed JSON and a wrong field type throw, naming the file", () => {
 	assert.throws(() => loadConfig(), (e: Error) => e.message.startsWith(`${file}: agents.x thinking must be one of`));
 });
 
+test("maxDepth is an optional non-negative integer", () => {
+	write({ maxDepth: 1 });
+	assert.deepEqual(loadConfig(), { maxDepth: 1 });
+	write({ maxDepth: 0 });
+	assert.deepEqual(loadConfig(), { maxDepth: 0 });
+	for (const bad of [-1, 1.5, "3"]) {
+		write({ maxDepth: bad });
+		assert.throws(() => loadConfig(), { message: `${file}: maxDepth must be a non-negative integer` });
+	}
+});
+
 test("perf: config load plus resolution for one task is under 5 ms", () => {
 	write({ default: { model: "claude-code/claude-opus-5-5", thinking: "high" }, agents: { "comment-sicko": { model: "wskn-flare/DeepSeek-V4.1-Flash" } } });
 	resolveTask({ agent: "comment-sicko" }, {}, parent, available, loadConfig()); // warm
