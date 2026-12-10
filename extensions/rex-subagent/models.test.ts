@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resolve, type Level } from "./models.ts";
+import { resolve, retry, type Level } from "./models.ts";
 
 const available = [
 	{ provider: "claude-code", id: "claude-opus-5-5" },
@@ -90,4 +90,36 @@ test("thinking resolves independently of model", () => {
 
 test("a parent with no model leaves model unset", () => {
 	assert.deepEqual(resolve([{ source: "parent" }], available), { model: undefined, thinking: undefined, source: { model: "parent", thinking: "parent" } });
+});
+
+test("a comma-separated list resolves every entry in order, the first as the model", () => {
+	const r = levels({ source: "task", model: "claude-fable-5-2-high, wskn-flare/DeepSeek-V4.1-Flash ,claude-opus-5-5-low" });
+	assert.deepEqual(r, {
+		model: "claude-code/claude-fable-5-2",
+		fallbacks: ["wskn-flare/DeepSeek-V4.1-Flash", "claude-code/claude-opus-5-5"],
+		thinking: "high", // only the first entry's effort counts
+		source: { model: "task", thinking: "task" },
+	});
+});
+
+test("every Pi id in a list is validated, not just the first", () => {
+	assert.deepEqual(levels({ source: "config default", model: "wskn-flare/DeepSeek-V4.1-Flash, nope/x" }), {
+		error: 'unknown model "nope/x" from config default; try pi --list-models',
+	});
+});
+
+test("an unknown slug in a list is dropped with a note; the rest stay", () => {
+	const r = levels({ source: "task", model: "gemini-4-neon, wskn-flare/DeepSeek-V4.1-Flash" });
+	assert.ok(!("error" in r));
+	assert.equal(r.model, "wskn-flare/DeepSeek-V4.1-Flash");
+	assert.equal(r.fallbacks, undefined);
+	assert.match(r.note!, /"gemini-4-neon"/);
+});
+
+test("retry only on a model error with a model left", () => {
+	assert.equal(retry("model error", 0, 2), true);
+	assert.equal(retry("model error", 1, 3), true);
+	assert.equal(retry("model error", 1, 2), false); // last model exhausted
+	assert.equal(retry("model error", 0, 1), false); // no list
+	for (const a of ["done", "failed", "cancelled"] as const) assert.equal(retry(a, 0, 3), false, a);
 });

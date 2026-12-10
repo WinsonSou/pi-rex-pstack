@@ -9,9 +9,9 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { registry } from "./background.ts";
-import { abandon, jobDir, reap, save, stateDir, type Launching, type Running } from "./jobs.ts";
+import { abandon, jobDir, reap, save, stateDir, type Job, type Launching, type Running } from "./jobs.ts";
 import { loadConfig, resolveTask, type Config } from "./config.ts";
-import { THINKING, type Source, type Thinking } from "./models.ts";
+import { retry, THINKING, type Attempt, type Source, type Thinking } from "./models.ts";
 import { baseline, filesChanged, toolArgs, type Baseline } from "./readonly.ts";
 import { cleanup, format } from "./worktree.ts";
 
@@ -26,7 +26,7 @@ const Task = Type.Object({
 	task: Type.String({ description: "Self-contained brief for the child." }),
 	name: Type.Optional(Type.String({ description: "Short pane label." })),
 	agent: Type.Optional(Type.String({ description: "Role from agents/, such as poteto-agent or comment-sicko. Omit for a general-purpose child." })),
-	model: Type.Optional(Type.String({ description: "Pi model id (provider/id) or a pstack slug such as claude-opus-5-5-high-fast. Omit or inherit-parent for the parent model." })),
+	model: Type.Optional(Type.String({ description: "Pi model id (provider/id) or a pstack slug such as claude-opus-5-5-high-fast, or a comma-separated list to fall back on when a model errors. Omit or inherit-parent for the parent model." })),
 	thinking: Type.Optional(StringEnum(THINKING)),
 	readonly: Type.Optional(Type.Boolean({ description: "Child may read and run commands but must not edit files." })),
 	worktree: Type.Optional(Type.Boolean({ description: "Run in a fresh git worktree on a new branch from HEAD." })),
@@ -55,8 +55,9 @@ function role(agent: string | undefined): { prompt?: string; model?: string } {
 	return { prompt: text.slice(front?.[0].length ?? 0), model: front?.[1].match(/^model:\s*(\S+)\s*$/m)?.[1] };
 }
 
-const modelLine = (model: string | undefined, thinking: string | undefined, src: { model: Source; thinking: Source }) =>
-	`model: ${model ?? "(parent)"} ${thinking ?? "(default)"} (${src.model}${src.thinking === src.model ? "" : `, thinking: ${src.thinking}`})`;
+/** `model: a failed (400 …), b done high (task)`; one attempt reads `model: b high (task)` as before. */
+const modelLine = (thinking: string | undefined, src: { model: Source; thinking: Source }) => (tried: string[]) =>
+	`model: ${tried.length > 1 ? tried.join(", ") : (tried[0]?.split(" ")[0] ?? "(parent)")} ${thinking ?? "(default)"} (${src.model}${src.thinking === src.model ? "" : `, thinking: ${src.thinking}`})`;
 
 async function worktree(cwd: string, id: string): Promise<string> {
 	const path = join(stateDir(), "worktrees", id);
@@ -64,19 +65,56 @@ async function worktree(cwd: string, id: string): Promise<string> {
 	return path;
 }
 
-// Opens the pane and returns its block id with a promise for the child's outcome.
-async function start(t: Type.Static<typeof Task>, cfg: Config, anchor: string, split: string, ctx: any, signal?: AbortSignal) {
-	const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+// Resolves the task's models once, opens the first attempt's pane, and returns its job with a promise for the
+// task's outcome. A model error relaunches the task on the next model in a fresh pane; `onAttempt` hears each new job.
+async function start(t: Type.Static<typeof Task>, cfg: Config, anchor: string, split: string, ctx: any, signal?: AbortSignal, onAttempt?: (job: Running) => void) {
 	const name = t.name ?? t.agent ?? "subagent";
-	const dir = jobDir(id);
-
 	const parent = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
 	const roleFile = role(t.agent);
 	const r = resolveTask({ ...t, thinking: t.thinking as Thinking | undefined }, roleFile, { model: parent, thinking: ctx.thinkingLevel }, ctx.modelRegistry.getAvailable(), cfg);
 	if ("error" in r) throw new Error(r.error); // before any worktree, record or pane exists
-	const { model, thinking } = r;
-	const meta = { note: r.note, model: modelLine(model, thinking, r.source) };
+	const models = [r.model, ...(r.fallbacks ?? [])];
+	const line = modelLine(r.thinking, r.source);
 
+	const first = await launch(t, roleFile, models[0], r.thinking, anchor, split, ctx);
+	const tried: string[] = [];
+	const meta = () => ({ note: r.note, model: line(tried) });
+	const done = (async (): Promise<Outcome> => {
+		let cur = first;
+		for (let i = 0; ; i++) {
+			if (signal?.aborted) {
+				await abandon(cur.job);
+				tried.push(`${models[i] ?? "(parent)"} cancelled`);
+				return { name, ok: false, text: "cancelled", ...meta() };
+			}
+			const o = await finish(cur.job, cur.dir, cur.before, signal);
+			if (!retry(o.attempt, i, models.length) || signal?.aborted) {
+				tried.push(`${models[i] ?? "(parent)"} ${o.attempt === "model error" ? `failed (${short(o.text)})` : o.attempt}`);
+				return { ...o, ...meta() };
+			}
+			tried.push(`${models[i] ?? "(parent)"} failed (${short(o.text)})`);
+			// The failed attempt's pane is closed and its record says why, so only the last attempt is left to inspect.
+			save({ ...cur.job, state: "failed", exitCode: o.exitCode, retried: `model error, relaunched on ${models[i + 1]}` } as Job);
+			await rex("block", "close", cur.job.block).catch(() => {});
+			try {
+				cur = await launch(t, roleFile, models[i + 1], r.thinking, anchor, split, ctx);
+			} catch (e: any) {
+				tried.push(`${models[i + 1]} launch failed`);
+				return { name, ok: false, text: `launch failed: ${e?.message ?? e}`, ...meta() };
+			}
+			onAttempt?.(cur.job);
+		}
+	})();
+	return { job: first.job, done };
+}
+
+const short = (text: string) => text.replace(/^child's model failed: /, "").split("\n")[0].slice(0, 80);
+
+// One attempt: a job record, its pane, and the snapshot that `files changed` compares against.
+async function launch(t: Type.Static<typeof Task>, roleFile: { prompt?: string }, model: string | undefined, thinking: Thinking | undefined, anchor: string, split: string, ctx: any) {
+	const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+	const name = t.name ?? t.agent ?? "subagent";
+	const dir = jobDir(id);
 	const cwd = t.worktree ? await worktree(t.cwd ?? ctx.cwd, id) : (t.cwd ?? ctx.cwd);
 	const wt = t.worktree ? { worktree: cwd } : {};
 	// On disk before the split, so a parent that dies mid-launch still leaves a record naming the job.
@@ -99,11 +137,13 @@ async function start(t: Type.Static<typeof Task>, cfg: Config, anchor: string, s
 	writeFileSync(join(dir, "brief.md"), t.task);
 	piArgs.push("--", t.task); // "--" so a brief starting with "/" or "@" stays a message
 
+	// Rex starts panes from its own env, so the child would otherwise read a different agent dir than the parent validated against.
+	const agentDir = process.env.PI_CODING_AGENT_DIR ? ["--env", `PI_CODING_AGENT_DIR=${process.env.PI_CODING_AGENT_DIR}`] : [];
 	let block: string;
 	try {
 		const out = JSON.parse(
 			await rex("split", "-b", anchor, "--split", split, "--focus=false", "--keep-open", "--json", "--label", name,
-				"-c", cwd, "--env", `PI_REX_JOB_DIR=${dir}`, "--", "pi", ...piArgs),
+				"-c", cwd, "--env", `PI_REX_JOB_DIR=${dir}`, ...agentDir, "--", "pi", ...piArgs),
 		);
 		block = out.block_ids[0];
 	} catch (e) {
@@ -112,16 +152,10 @@ async function start(t: Type.Static<typeof Task>, cfg: Config, anchor: string, s
 	}
 	const running: Running = { ...job, state: "running", block };
 	save(running);
-	if (signal?.aborted) {
-		await abandon(running);
-		return { job: running, done: Promise.resolve({ name, ok: false, text: "cancelled", ...meta }) };
-	}
-	return { job: running, done: finish(running, dir, meta, before, signal) };
+	return { job: running, dir, before };
 }
 
-type Meta = Pick<Outcome, "note" | "model">;
-
-async function finish(job: Running, dir: string, meta: Meta, before: Baseline | undefined, signal?: AbortSignal): Promise<Outcome> {
+async function finish(job: Running, dir: string, before: Baseline | undefined, signal?: AbortSignal): Promise<Outcome & { attempt: Attempt; exitCode?: number }> {
 	const { block, name } = job;
 	// Closing the pane makes `rex wait` return, so the cancel is not stuck behind the child.
 	const onAbort = () => void abandon(job).catch(() => {});
@@ -135,23 +169,25 @@ async function finish(job: Running, dir: string, meta: Meta, before: Baseline | 
 	} finally {
 		signal?.removeEventListener("abort", onAbort);
 	}
-	if (signal?.aborted) return { name, ok: false, text: "cancelled", ...meta };
+	if (signal?.aborted) return { name, ok: false, text: "cancelled", attempt: "cancelled" };
 
 	const resultFile = join(dir, "result.md");
 	const ok = exit === 0 && existsSync(resultFile);
 	const settled = { ...job, exitCode: exit };
 	save(ok ? { ...settled, state: "done" } : { ...settled, state: "failed" });
 	const errorFile = join(dir, "error.md");
+	const modelError = !ok && existsSync(errorFile);
 	const text = ok
 		? readFileSync(resultFile, "utf8")
-		: existsSync(errorFile)
+		: modelError
 			? `child's model failed: ${readFileSync(errorFile, "utf8")}`
 			: `child exited ${exit} without a result. Last screen:\n${await rex("capture", "-b", block, "--trim").catch(() => "(pane gone)")}`;
 	if (ok) await rex("block", "close", block).catch(() => {});
-	return { name, ok, text, block: ok ? undefined : block, worktree: job.worktree, ...meta, changed: await filesChanged(before) };
+	const attempt: Attempt = ok ? "done" : modelError ? "model error" : "failed";
+	return { name, ok, text, attempt, exitCode: exit, block: ok ? undefined : block, worktree: job.worktree, changed: await filesChanged(before) };
 }
 
-type Registry = ReturnType<typeof registry<Running & { stop: AbortController }>>;
+type Registry = ReturnType<typeof registry<Running & { stop: AbortController; current: Running }>>;
 
 const subagent = (bg: Registry) => defineTool({
 	name: "subagent",
@@ -183,9 +219,11 @@ const subagent = (bg: Registry) => defineTool({
 			try {
 				// A background child outlives this call, so its own controller, not the call's signal, cancels it.
 				const stop = t.background ? new AbortController() : undefined;
-				const { job, done } = await start(t, cfg, at, dir, ctx, stop?.signal ?? signal);
+				let entry: (Running & { stop: AbortController; current: Running }) | undefined;
+				// A retry is a new job and pane; `current` follows it so shutdown closes the live pane, not a closed one.
+				const { job, done } = await start(t, cfg, at, dir, ctx, stop?.signal ?? signal, (j) => entry && (entry.current = j));
 				if (stop) {
-					bg.add({ ...job, stop }, done.then((o) => report([o]).content[0].text));
+					bg.add((entry = { ...job, stop, current: job }), done.then((o) => report([o]).content[0].text));
 					started.push(`## ${name}: started in background (job ${job.id}, pane ${job.block})`);
 				} else pending.push(done);
 				[at, dir] = [job.block, "below"];
@@ -230,7 +268,7 @@ export default function (pi: ExtensionAPI) {
 	const bg: Registry = registry(
 		(content) => void pi.sendMessage({ customType: "rex-subagent", content, display: true }, { deliverAs: "followUp", triggerTurn: true }),
 		// Aborting first makes finish() return "cancelled" without saving, so the record stays cancelled.
-		(job) => (job.stop.abort(), abandon(job)),
+		(job) => (job.stop.abort(), abandon(job.current)),
 	);
 	pi.registerTool(subagent(bg));
 	pi.registerTool(subagentCleanup);

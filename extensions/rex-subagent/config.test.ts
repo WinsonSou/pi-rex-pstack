@@ -71,3 +71,14 @@ test("perf: config load plus resolution for one task is under 5 ms", () => {
 	console.log(`perf: config load + resolve = ${ms.toFixed(3)} ms`);
 	assert.ok(ms < 5, `${ms} ms`);
 });
+
+test("a config agent model may be a list", () => {
+	write({ agents: { "comment-sicko": { model: "claude-code/claude-opus-5-5, wskn-flare/DeepSeek-V4.1-Flash" } } });
+	const r = resolveTask({ agent: "comment-sicko" }, {}, parent, available, loadConfig());
+	assert.deepEqual(r, {
+		model: "claude-code/claude-opus-5-5",
+		fallbacks: ["wskn-flare/DeepSeek-V4.1-Flash"],
+		thinking: "medium",
+		source: { model: "config agent", thinking: "parent" },
+	});
+});
