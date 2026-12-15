@@ -2,13 +2,25 @@
 
 [pstack](https://github.com/cursor/plugins/tree/main/pstack) for Pi, with subagents that run in [Rex](https://www.superlogical.com/rex) panes.
 
+## Install
+
+Needs [Pi](https://github.com/earendil-works/pi) and [Rex](https://www.superlogical.com/rex). Install the package from GitHub, or from a local clone:
+
 ```sh
-pi install /path/to/pi-rex-pstack   # or npm:pi-rex-pstack once published
-pi remove npm:pi-herdr-agents       # both register `subagent`
-pi remove npm:@casualjim/pi-pstack  # same skills
+pi install git:github.com/WinsonSou/pi-rex-pstack
+# or: pi install ./pi-rex-pstack
 ```
 
-Run Pi inside a Rex pane, then `/skill:poteto-mode <task>`.
+Remove packages that collide with this one (they also register `subagent` or ship the same skills):
+
+```sh
+pi remove npm:pi-herdr-agents
+pi remove npm:@casualjim/pi-pstack
+```
+
+`pi list` shows installed packages; `pi update --extensions` moves the git install to the latest `main`.
+
+Then run Pi **inside a Rex pane** and start with `/skill:poteto-mode <task>`.
 
 ## Poteto Mode
 
