@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "pstack");
+const OVERRIDES = join(ROOT, "overrides");
 const ADAPTER_SRC = join(ROOT, "docs/harness/pi-rex.md");
 const ADAPTER = "docs/harness/pi-rex.md";
 const REPO = "https://github.com/cursor/plugins";
@@ -93,6 +94,9 @@ for (const file of walk(stage).filter((f) => f.endsWith(".md"))) {
 	});
 	writeFileSync(file, text);
 }
+
+// Pi-native adaptations replace upstream files wholesale. Kept outside pstack/ so sync stays repeatable.
+if (existsSync(OVERRIDES)) cpSync(OVERRIDES, stage, { recursive: true });
 
 // 4. Write or compare.
 if (check) {

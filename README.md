@@ -68,7 +68,7 @@ Set `"autoPotetoMode": true` at the top level of the same `config.json` to add a
 
 ## Staying current with upstream
 
-`pstack/` is generated. Never edit it. `pstack/UPSTREAM` names the upstream pstack release (`version`), commit and date it carries. The package version is that release plus `-pi.<n>`: sync resets `n` to 0 on a new release, and `npm version prerelease --preid pi` bumps it for a local-only change.
+`pstack/` is generated. Never edit it. `pstack/UPSTREAM` names the upstream pstack release (`version`), commit and date it carries. The package version is that release plus `-pi.<n>`: sync resets `n` to 0 on a new release, and `npm version prerelease --preid pi` bumps it for a local-only change. Pi-native replacements live in `overrides/`, mirroring `pstack/` paths; sync copies them over the upstream render.
 
 ```sh
 npm run sync            # pull cursor/plugins main into pstack/, pin the commit in pstack/UPSTREAM
@@ -76,4 +76,4 @@ npm run sync -- <sha>   # or a specific commit
 npm run sync:check      # CI: pstack/ must equal the render of its pinned commit
 ```
 
-Every Pi difference lives in one file, `docs/harness/pi-rex.md`. The sync adds a one-line pointer to it in each skill that upstream's own Claude Code build marks as using Cursor names, the same way upstream ships Claude Code support. The sync fails if upstream's Claude Code adapter gains a row ours lacks, so new Cursor names cannot slip through. A weekly workflow opens the sync as a PR.
+Skills ship Pi-native instructions where upstream uses Cursor tools, paths, or features. `overrides/` holds those complete files; a skill that still needs a mapping points at `docs/harness/pi-rex.md`, which sync copies into the generated tree. For a newly synced upstream skill the sync adds a one-line pointer to that adapter when upstream's own Claude Code build marks the skill as using Cursor names. The sync fails if upstream's Claude Code adapter gains a row ours lacks, so new Cursor names cannot slip through. A weekly workflow opens the sync as a PR.
